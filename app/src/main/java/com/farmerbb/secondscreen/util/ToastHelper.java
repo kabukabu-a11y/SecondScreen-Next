@@ -15,11 +15,9 @@
 
 package com.farmerbb.secondscreen.util;
 
-import moe.banana.support.ToastCompat;
-
 class ToastHelper {
 
-    private ToastCompat lastToast;
+    private ToastInterface lastToast;
 
     private static ToastHelper theInstance;
 
@@ -31,11 +29,11 @@ class ToastHelper {
         return theInstance;
     }
 
-    ToastCompat getLastToast() {
+    ToastInterface getLastToast() {
         return lastToast;
     }
 
-    void setLastToast(ToastCompat lastToast) {
+    void setLastToast(ToastInterface lastToast) {
         this.lastToast = lastToast;
     }
 }
