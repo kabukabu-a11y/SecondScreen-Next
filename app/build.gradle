@@ -13,16 +13,16 @@ android {
     namespace "com.farmerbb.secondscreen"
 
     defaultConfig {
-        applicationId "com.farmerbb.secondscreen"
+        applicationId "com.kabukabu.secondscreen"
         minSdkVersion 21
 
         //noinspection OldTargetApi
         targetSdkVersion 34
 
-        versionCode 186
-        versionName "2.9.4"
+        versionCode 187
+        versionName "2.9.4+kabu.1"
 
-        resConfigs "en", "es", "fr", "sk", "nl", "it", "zh"
+        resConfigs "en", "es", "fr", "sk", "nl", "it", "zh", "ja"
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField "float", "TESTED_API_VERSION", "35.0f"
@@ -36,8 +36,8 @@ android {
 
     compileOptions {
         coreLibraryDesugaringEnabled true
-        sourceCompatibility JavaVersion.VERSION_21
-        targetCompatibility JavaVersion.VERSION_21
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
     signingConfigs {
@@ -61,7 +61,10 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
+            // Fork: only sign when a keystore is provided via env; otherwise
+            // produce an unsigned APK (signed locally with a fixed key).
+            if(System.getenv("KSTOREFILE") != null)
+                signingConfig signingConfigs.release
             manifestPlaceholders = [appName: "@string/app_name"]
 
             applicationVariants.all { variant ->
@@ -76,11 +79,11 @@ android {
 
     productFlavors {
         paid {
-            applicationId "com.farmerbb.secondscreen"
+            applicationId "com.kabukabu.secondscreen"
         }
 
         free {
-            applicationId "com.farmerbb.secondscreen.free"
+            applicationId "com.kabukabu.secondscreen.free"
         }
     }
 

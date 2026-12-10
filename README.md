@@ -49,3 +49,25 @@ SecondScreen is an application designed for power users that frequently connect 
 * Heimen Stoffels (Dutch)
 * Asbesbopispa (Italian)
 * czheji (Chinese)
+
+## Fork (kabukabu)
+
+This is a fork of [farmerbb/SecondScreen](https://github.com/farmerbb/SecondScreen)
+(Apache License 2.0; see LICENSE and NOTICE). The application ID is changed to
+`com.kabukabu.secondscreen` so it can be installed alongside the original.
+
+Added features:
+
+* Japanese localization
+* Dark theme (system / light / dark, selectable in Settings)
+* Fully automatic switching: load the auto-start profile on display connect
+  and turn it off on disconnect, without confirmation dialogs
+* Automatic keyboard (IME) switching while a display is connected,
+  restored on disconnect (via Shizuku when available, root otherwise)
+* Automatic default-launcher switching while a display is connected,
+  restored on disconnect (via Shizuku when available, root otherwise)
+* "Black screen" mode: powers off the built-in panel through
+  `/sys/class/backlight/*/bl_power` (root required) while mirroring
+  continues. Toggle from the notification action or the Quick Settings
+  tile; optionally enabled automatically on connect and always restored
+  on disconnect.
