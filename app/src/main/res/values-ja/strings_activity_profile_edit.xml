@@ -1,0 +1,129 @@
+<!-- Copyright 2015 Braden Farmer
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+
+<resources>
+
+    <string-array name="new_profile_templates">
+        <item>TV (1080p)</item>
+        <item>TV (4K)</item>
+        <item>TV (720p)</item>
+        <item>モニター (1080p)</item>
+        <item>AppRadio</item>
+        <item>その他 / なし</item>
+    </string-array>
+    <string-array name="pref_resolution_list">
+        <item>端末の標準</item>
+        <item>3840x2160 (4K)</item>
+        <item>1920x1080 (1080p)</item>
+        <item>1280x720 (720p)</item>
+        <item>854x480 (480p)</item>
+        <item>2560x1600</item>
+        <item>2560x1440</item>
+        <item>2048x1536</item>
+        <item>1920x1200</item>
+        <item>1600x900</item>
+        <item>1440x900</item>
+        <item>1366x768</item>
+        <item>1280x800</item>
+        <item>1280x768</item>
+        <item>1024x768</item>
+        <item>960x600</item>
+        <item>800x600</item>
+        <item>800x480</item>
+    </string-array>
+    <string-array name="pref_dpi_list">
+        <item>端末の標準</item>
+        <item>120dpi (ldpi)</item>
+        <item>160dpi (mdpi)</item>
+        <item>213dpi (tvdpi)</item>
+        <item>240dpi (hdpi)</item>
+        <item>320dpi (xhdpi)</item>
+        <item>480dpi (xxhdpi)</item>
+        <item>640dpi (xxxhdpi)</item>
+        <item>260dpi</item>
+        <item>280dpi</item>
+        <item>300dpi</item>
+        <item>340dpi</item>
+        <item>360dpi</item>
+        <item>400dpi</item>
+        <item>420dpi</item>
+        <item>560dpi</item>
+    </string-array>
+    <string-array name="pref_ui_refresh_list">
+        <item>何もしない</item>
+        <item>System UI を再起動してバックグラウンドアプリを終了</item>
+        <item>ActivityManager を再起動（ソフト再起動）</item>
+    </string-array>
+    <string-array name="pref_ui_refresh_list_alt">
+        <item>何もしない</item>
+        <item>ActivityManager を再起動（ソフト再起動）</item>
+    </string-array>
+    <string-array name="pref_ui_refresh_list_non_root">
+        <item>何もしない</item>
+        <item>バックグラウンドアプリを終了</item>
+        <item>手動で再起動</item>
+    </string-array>
+    <string-array name="pref_rotation_list">
+        <item>システム設定を使用</item>
+        <item>自動回転を強制（ドックモード）</item>
+        <item>横向きに固定</item>
+        <item>縦向きに固定</item>
+    </string-array>
+    <string-array name="pref_quick_actions">
+        <item>オン</item>
+        <item>オフ</item>
+        <item>切り替え</item>
+    </string-array>
+    <string-array name="pref_quick_actions_overscan">
+        <item>オフ</item>
+        <item>20%</item>
+        <item>40%</item>
+        <item>60%</item>
+        <item>80%</item>
+        <item>100%</item>
+        <item>切り替え</item>
+    </string-array>
+    <string-array name="pref_notification_action_list">
+        <item>オフにする</item>
+        <item>クイックアクション</item>
+        <item>端末をロック</item>
+        <item>バックライトを切り替え</item>
+        <item>Chrome デスクトップモードを切り替え</item>
+        <item>没入モードを切り替え</item>
+        <item>オーバースキャンを切り替え</item>
+        <item>バイブレーションを切り替え</item>
+    </string-array>
+    <string-array name="pref_screen_timeout_list">
+        <item>システム設定を使用</item>
+        <item>常時オン</item>
+        <item>充電中は常時オン</item>
+    </string-array>
+    <string-array name="pref_immersive_list">
+        <item>端末のデフォルト</item>
+        <item>ステータスバーのみ表示</item>
+        <item>ステータスバーとナビゲーションバーを非表示（没入モード）</item>
+    </string-array>
+    <string-array name="pref_immersive_list_alt">
+        <item>端末のデフォルト</item>
+        <item>ステータスバーのみ表示</item>
+        <item>ステータスバーとナビゲーションバーを非表示（没入モード）</item>
+        <item>没入モードを切り替え</item>
+    </string-array>
+    <string-array name="pref_hdmi_rotation_list">
+        <item>横向き</item>
+        <item>縦向き</item>
+    </string-array>
+
+</resources>
