@@ -16,15 +16,21 @@
 package com.farmerbb.secondscreen.fragment;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
+import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.Preference.OnPreferenceClickListener;
 import android.preference.PreferenceFragment;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.ListView;
@@ -34,7 +40,14 @@ import com.farmerbb.secondscreen.activity.HdmiProfileSelectActivity;
 import com.farmerbb.secondscreen.activity.NotificationSettingsActivity;
 import com.farmerbb.secondscreen.service.DisplayConnectionService;
 import com.farmerbb.secondscreen.service.SafeModeToggleService;
+import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
+
+import java.util.List;
+
+import android.view.inputmethod.InputMethodInfo;
+
+import rikka.shizuku.Shizuku;
 
 import java.io.File;
 import java.io.IOException;
@@ -43,7 +56,7 @@ import java.io.IOException;
 // Settings are saved as soon as onPause is called or the back button is pressed.
 // The DisplayConnectionService is also started or stopped at that time, based on if the "Enable
 // auto-start" preference is checked.
-public final class SettingsFragment extends PreferenceFragment implements OnPreferenceClickListener {
+public final class SettingsFragment extends PreferenceFragment implements OnPreferenceClickListener, Shizuku.OnRequestPermissionResultListener {
 
     boolean addPrefs = true;
     boolean safeMode = false;
@@ -114,6 +127,16 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean("expert_mode", prefMain.getBoolean("expert_mode", false));
         editor.putBoolean("force_backlight_off", prefMain.getBoolean("force_backlight_off", false));
         editor.putBoolean("tasker_enabled", prefMain.getBoolean("tasker_enabled", true));
+        // Fork settings
+        editor.putString(ForkFeatures.KEY_THEME_MODE, prefMain.getString(ForkFeatures.KEY_THEME_MODE, "system"));
+        editor.putBoolean(ForkFeatures.KEY_FULL_AUTO, prefMain.getBoolean(ForkFeatures.KEY_FULL_AUTO, false));
+        editor.putBoolean(ForkFeatures.KEY_IME_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_IME_SWITCH, false));
+        editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
+        editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefMain.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
+        String imeTarget = prefMain.getString(ForkFeatures.KEY_IME_TARGET, null);
+        if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
+        String launcherTarget = prefMain.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
+        if(launcherTarget != null) editor.putString(ForkFeatures.KEY_LAUNCHER_TARGET, launcherTarget);
         editor.apply();
 
         if(addPrefs) {
@@ -125,6 +148,21 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("expert_mode").setOnPreferenceClickListener(this);
             findPreference("hdmi_select_profile").setOnPreferenceClickListener(this);
             findPreference("notification_settings").setOnPreferenceClickListener(this);
+            findPreference("fork_ime_select").setOnPreferenceClickListener(this);
+            findPreference("fork_launcher_select").setOnPreferenceClickListener(this);
+            findPreference("fork_ime_switch").setOnPreferenceClickListener(this);
+            findPreference("fork_launcher_switch").setOnPreferenceClickListener(this);
+            ((ListPreference) findPreference("fork_theme_mode"))
+                    .setOnPreferenceChangeListener((preference, newValue) -> {
+                        String mode = (String) newValue;
+                        if("light".equals(mode))
+                            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+                        else if("dark".equals(mode))
+                            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+                        else
+                            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+                        return true;
+                    });
 
             addPrefs = false;
         }
@@ -156,6 +194,98 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             } else
                 findPreference("hdmi_select_profile").setSummary(getResources().getString(R.string.show_list));
         }
+
+        updateForkSummaries();
+    }
+
+    private void updateForkSummaries() {
+        SharedPreferences prefNew = U.getPrefNew(getActivity());
+        PackageManager pm = getActivity().getPackageManager();
+
+        String imeTarget = prefNew.getString(ForkFeatures.KEY_IME_TARGET, null);
+        String imeSummary = getString(R.string.fork_not_selected);
+        if(imeTarget != null) {
+            for(InputMethodInfo info : ForkFeatures.listInputMethods(getActivity())) {
+                if(info.getId().equals(imeTarget)) {
+                    imeSummary = info.loadLabel(pm).toString();
+                    break;
+                }
+            }
+        }
+        findPreference("fork_ime_select").setSummary(imeSummary);
+
+        String launcherTarget = prefNew.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
+        String launcherSummary = getString(R.string.fork_not_selected);
+        if(launcherTarget != null) {
+            ComponentName component = ComponentName.unflattenFromString(launcherTarget);
+            if(component != null) {
+                try {
+                    launcherSummary = pm.getActivityInfo(component, 0).loadLabel(pm).toString();
+                } catch (PackageManager.NameNotFoundException e) {
+                    launcherSummary = component.getPackageName();
+                }
+            }
+        }
+        findPreference("fork_launcher_select").setSummary(launcherSummary);
+
+        Preference blackAuto = findPreference("fork_black_auto");
+        if(!ForkFeatures.blackModeSupported()) {
+            blackAuto.setEnabled(false);
+            blackAuto.setSummary(R.string.fork_black_unsupported);
+        }
+    }
+
+    private void showImeSelectDialog() {
+        final List<InputMethodInfo> list = ForkFeatures.listInputMethods(getActivity());
+        PackageManager pm = getActivity().getPackageManager();
+        CharSequence[] labels = new CharSequence[list.size()];
+        for(int i = 0; i < list.size(); i++)
+            labels[i] = list.get(i).loadLabel(pm);
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.fork_ime_select_title)
+                .setItems(labels, (dialog, which) -> {
+                    U.getPrefNew(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_IME_TARGET, list.get(which).getId())
+                            .apply();
+                    updateForkSummaries();
+                })
+                .show();
+    }
+
+    private void showLauncherSelectDialog() {
+        final List<ResolveInfo> list = ForkFeatures.listLaunchers(getActivity());
+        PackageManager pm = getActivity().getPackageManager();
+        CharSequence[] labels = new CharSequence[list.size()];
+        for(int i = 0; i < list.size(); i++)
+            labels[i] = list.get(i).loadLabel(pm);
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.fork_launcher_select_title)
+                .setItems(labels, (dialog, which) -> {
+                    ResolveInfo info = list.get(which);
+                    String component = new ComponentName(
+                            info.activityInfo.packageName, info.activityInfo.name).flattenToString();
+                    U.getPrefNew(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_LAUNCHER_TARGET, component)
+                            .apply();
+                    updateForkSummaries();
+                })
+                .show();
+    }
+
+    private void requestShizukuIfNeeded() {
+        if(ForkFeatures.shizukuAvailable() && !ForkFeatures.shizukuGranted()) {
+            try {
+                Shizuku.addRequestPermissionResultListener(this);
+                Shizuku.requestPermission(1001);
+            } catch (Throwable t) { /* Gracefully fail */ }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionResult(int requestCode, int grantResult) {
+        try {
+            Shizuku.removeRequestPermissionResultListener(this);
+        } catch (Throwable t) { /* Gracefully fail */ }
     }
 
     @Override
@@ -206,6 +336,16 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean("expert_mode", prefNew.getBoolean("expert_mode", false));
         editor.putBoolean("force_backlight_off", prefNew.getBoolean("force_backlight_off", false));
         editor.putBoolean("tasker_enabled", prefNew.getBoolean("tasker_enabled", true));
+        // Fork settings
+        editor.putString(ForkFeatures.KEY_THEME_MODE, prefNew.getString(ForkFeatures.KEY_THEME_MODE, "system"));
+        editor.putBoolean(ForkFeatures.KEY_FULL_AUTO, prefNew.getBoolean(ForkFeatures.KEY_FULL_AUTO, false));
+        editor.putBoolean(ForkFeatures.KEY_IME_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_IME_SWITCH, false));
+        editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
+        editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefNew.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
+        String imeTarget = prefNew.getString(ForkFeatures.KEY_IME_TARGET, null);
+        if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
+        String launcherTarget = prefNew.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
+        if(launcherTarget != null) editor.putString(ForkFeatures.KEY_LAUNCHER_TARGET, launcherTarget);
         editor.apply();
 
         // Cleanup
@@ -215,6 +355,13 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         prefNewEditor.remove("expert_mode");
         prefNewEditor.remove("force_backlight_off");
         prefNewEditor.remove("tasker_enabled");
+        prefNewEditor.remove(ForkFeatures.KEY_THEME_MODE);
+        prefNewEditor.remove(ForkFeatures.KEY_FULL_AUTO);
+        prefNewEditor.remove(ForkFeatures.KEY_IME_SWITCH);
+        prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_SWITCH);
+        prefNewEditor.remove(ForkFeatures.KEY_BLACK_AUTO);
+        prefNewEditor.remove(ForkFeatures.KEY_IME_TARGET);
+        prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_TARGET);
         prefNewEditor.apply();
     }
 
@@ -259,6 +406,17 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
 
                     listener.showExpertModeDialog(checkBoxPreference);
                 }
+                break;
+            case "fork_ime_select":
+                showImeSelectDialog();
+                break;
+            case "fork_launcher_select":
+                showLauncherSelectDialog();
+                break;
+            case "fork_ime_switch":
+            case "fork_launcher_switch":
+                if(((CheckBoxPreference) p).isChecked())
+                    requestShizukuIfNeeded();
                 break;
             case "notification_settings":
                 Intent intent = new Intent(getActivity(), NotificationSettingsActivity.class);

@@ -38,6 +38,7 @@ import com.farmerbb.secondscreen.activity.MainActivity;
 import com.farmerbb.secondscreen.activity.TaskerQuickActionsActivity;
 import com.farmerbb.secondscreen.activity.TurnOffActivity;
 import com.farmerbb.secondscreen.support.RotationLockService;
+import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
 
 // The NotificationService is started whenever a profile is active, whether it be a user-created
@@ -128,9 +129,14 @@ public final class NotificationService extends RotationLockService {
                     }
 
                     if(prefMain.getBoolean("inactive", true) && !displayConnectionServiceRunning) {
-                        Intent turnOffIntent = new Intent(NotificationService.this, TurnOffActivity.class);
-                        turnOffIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(turnOffIntent);
+                        // Fork: fully automatic, turn off without confirmation
+                        if(prefMain.getBoolean(ForkFeatures.KEY_FULL_AUTO, false))
+                            U.turnOffProfile(NotificationService.this);
+                        else {
+                            Intent turnOffIntent = new Intent(NotificationService.this, TurnOffActivity.class);
+                            turnOffIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(turnOffIntent);
+                        }
                     }
                 }
             } catch (ArrayIndexOutOfBoundsException e) { /* Gracefully fail */ }
@@ -204,6 +210,9 @@ public final class NotificationService extends RotationLockService {
         // Set action buttons
         setActionButton(prefMain.getString("notification_action_2", "turn-off"), prefCurrent, 0);
         setActionButton(prefMain.getString("notification_action", "lock-device"), prefCurrent, 1);
+
+        // Fork: black mode toggle action
+        ForkFeatures.addBlackModeAction(mBuilder, this, 11);
 
         // Respect setting to hide notification
         if(prefMain.getBoolean("hide_notification", false))

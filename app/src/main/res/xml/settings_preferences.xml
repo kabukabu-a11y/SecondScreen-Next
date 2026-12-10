@@ -48,6 +48,43 @@
         android:summary="@string/expert_mode_summary"
         android:title="@string/expert_mode" />
 
+    <ListPreference
+        android:defaultValue="system"
+        android:entries="@array/fork_theme_entries"
+        android:entryValues="@array/fork_theme_values"
+        android:key="fork_theme_mode"
+        android:summary="%s"
+        android:title="@string/fork_theme_title" />
+    <CheckBoxPreference
+        android:defaultValue="false"
+        android:dependency="hdmi"
+        android:key="fork_full_auto"
+        android:summary="@string/fork_full_auto_summary"
+        android:title="@string/fork_full_auto_title" />
+    <CheckBoxPreference
+        android:defaultValue="false"
+        android:key="fork_ime_switch"
+        android:summary="@string/fork_ime_switch_summary"
+        android:title="@string/fork_ime_switch_title" />
+    <Preference
+        android:dependency="fork_ime_switch"
+        android:key="fork_ime_select"
+        android:title="@string/fork_ime_select_title" />
+    <CheckBoxPreference
+        android:defaultValue="false"
+        android:key="fork_launcher_switch"
+        android:summary="@string/fork_launcher_switch_summary"
+        android:title="@string/fork_launcher_switch_title" />
+    <Preference
+        android:dependency="fork_launcher_switch"
+        android:key="fork_launcher_select"
+        android:title="@string/fork_launcher_select_title" />
+    <CheckBoxPreference
+        android:defaultValue="false"
+        android:key="fork_black_auto"
+        android:summary="@string/fork_black_auto_summary"
+        android:title="@string/fork_black_auto_title" />
+
     <CheckBoxPreference
         android:defaultValue="false"
         android:key="force_backlight_off"

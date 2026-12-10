@@ -1,0 +1,448 @@
+/* Copyright 2026 kabukabu (fork additions)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.farmerbb.secondscreen.util;
+
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.service.quicksettings.TileService;
+import android.util.Log;
+import android.view.Display;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
+
+import androidx.core.app.NotificationCompat;
+
+import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.service.BlackModeService;
+import com.farmerbb.secondscreen.service.BlackTileService;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
+
+import rikka.shizuku.Shizuku;
+
+// Fork additions: fully-automatic profile switching helpers, automatic
+// keyboard/launcher switching on display connect/disconnect (via Shizuku
+// when available, root otherwise), and a "black screen" mode that powers
+// down the built-in panel through /sys/class/backlight/*/bl_power (root).
+public final class ForkFeatures {
+
+    public static final String TAG = "SecondScreenFork";
+
+    // Preference keys (stored in prefMain unless noted)
+    public static final String KEY_THEME_MODE = "fork_theme_mode";           // system|light|dark
+    public static final String KEY_FULL_AUTO = "fork_full_auto";             // boolean
+    public static final String KEY_IME_SWITCH = "fork_ime_switch";           // boolean
+    public static final String KEY_IME_TARGET = "fork_ime_target";           // IME id
+    public static final String KEY_IME_PREV = "fork_ime_prev";               // saved IME id
+    public static final String KEY_LAUNCHER_SWITCH = "fork_launcher_switch"; // boolean
+    public static final String KEY_LAUNCHER_TARGET = "fork_launcher_target"; // component flatten
+    public static final String KEY_LAUNCHER_PREV = "fork_launcher_prev";     // component flatten
+    public static final String KEY_BLACK_AUTO = "fork_black_auto";           // boolean
+    public static final String KEY_BLACK_ACTIVE = "fork_black_active";       // boolean
+
+    private ForkFeatures() {}
+
+    // ---------------------------------------------------------------- shell
+
+    public static final class ShellResult {
+        public final int exitCode;
+        public final String output;
+        public final String via; // "shizuku", "root", or "none"
+
+        ShellResult(int exitCode, String output, String via) {
+            this.exitCode = exitCode;
+            this.output = output;
+            this.via = via;
+        }
+
+        public boolean ok() {
+            return exitCode == 0;
+        }
+    }
+
+    public static boolean shizukuAvailable() {
+        try {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Shizuku.pingBinder();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static boolean shizukuGranted() {
+        try {
+            return shizukuAvailable()
+                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static ShellResult execProcess(Process process, String via) {
+        StringBuilder out = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream()))) {
+            String line;
+            while ((line = reader.readLine()) != null)
+                out.append(line).append('\n');
+        } catch (Exception e) {
+            Log.w(TAG, "reading output failed (" + via + ")", e);
+        }
+        int exit = -1;
+        try {
+            exit = process.waitFor();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return new ShellResult(exit, out.toString().trim(), via);
+    }
+
+    // Runs a shell command, preferring Shizuku and falling back to root.
+    // Must be called from a background thread.
+    public static ShellResult runShell(String command) {
+        if (shizukuGranted()) {
+            try {
+                Process process = Shizuku.newProcess(new String[]{"sh", "-c", command}, null, null);
+                ShellResult result = execProcess(process, "shizuku");
+                Log.i(TAG, "[shizuku] " + command + " -> exit=" + result.exitCode
+                        + (result.output.isEmpty() ? "" : " out=" + result.output));
+                if (result.ok())
+                    return result;
+                Log.w(TAG, "Shizuku command failed, falling back to root: " + command);
+            } catch (Throwable t) {
+                Log.w(TAG, "Shizuku execution failed, falling back to root: " + command, t);
+            }
+        }
+        return runRoot(command);
+    }
+
+    // Runs a shell command as root only. Must be called from a background thread.
+    public static ShellResult runRoot(String command) {
+        try {
+            Process process = new ProcessBuilder("su", "-c", command)
+                    .redirectErrorStream(true)
+                    .start();
+            ShellResult result = execProcess(process, "root");
+            Log.i(TAG, "[root] " + command + " -> exit=" + result.exitCode
+                    + (result.output.isEmpty() ? "" : " out=" + result.output));
+            return result;
+        } catch (Exception e) {
+            Log.w(TAG, "root execution failed: " + command, e);
+            return new ShellResult(-1, String.valueOf(e), "none");
+        }
+    }
+
+    private static void toast(final Context context, final int messageRes) {
+        new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(context.getApplicationContext(), messageRes, Toast.LENGTH_SHORT).show());
+    }
+
+    private static void runAsync(Runnable runnable) {
+        new Thread(runnable, "SecondScreenFork").start();
+    }
+
+    // ------------------------------------------------- display connect hooks
+
+    // Called when an external display has been connected.
+    public static void onDisplayConnected(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> {
+            SharedPreferences prefMain = U.getPrefMain(appContext);
+            if (prefMain.getBoolean(KEY_IME_SWITCH, false))
+                switchIme(appContext, true);
+            if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
+                switchLauncher(appContext, true);
+            if (prefMain.getBoolean(KEY_BLACK_AUTO, false))
+                setBlackMode(appContext, true, false);
+        });
+    }
+
+    // Called when the external display has been disconnected.
+    public static void onDisplayDisconnected(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> {
+            SharedPreferences prefMain = U.getPrefMain(appContext);
+            if (prefMain.getBoolean(KEY_BLACK_ACTIVE, false))
+                setBlackMode(appContext, false, false);
+            if (prefMain.getBoolean(KEY_IME_SWITCH, false))
+                switchIme(appContext, false);
+            if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
+                switchLauncher(appContext, false);
+        });
+    }
+
+    // ------------------------------------------------------------------ IME
+
+    public static List<InputMethodInfo> listInputMethods(Context context) {
+        InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+        return imm != null ? imm.getInputMethodList() : new ArrayList<>();
+    }
+
+    private static void switchIme(Context context, boolean connected) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        if (connected) {
+            String target = prefMain.getString(KEY_IME_TARGET, null);
+            if (target == null || target.isEmpty()) {
+                Log.w(TAG, "IME switch enabled but no target IME selected");
+                return;
+            }
+            String current = Settings.Secure.getString(
+                    context.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+            if (target.equals(current))
+                return;
+            // Only save the previous IME once, so a duplicate connect event
+            // does not overwrite it with the target IME.
+            if (prefMain.getString(KEY_IME_PREV, null) == null && current != null)
+                prefMain.edit().putString(KEY_IME_PREV, current).apply();
+            ShellResult result = runShell("ime set " + target);
+            if (!result.ok())
+                toast(context, R.string.fork_ime_switch_failed);
+        } else {
+            String prev = prefMain.getString(KEY_IME_PREV, null);
+            if (prev == null)
+                return;
+            ShellResult result = runShell("ime set " + prev);
+            if (result.ok())
+                prefMain.edit().remove(KEY_IME_PREV).apply();
+            else
+                toast(context, R.string.fork_ime_switch_failed);
+        }
+    }
+
+    // ------------------------------------------------------------- launcher
+
+    public static List<ResolveInfo> listLaunchers(Context context) {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_HOME);
+        List<ResolveInfo> list = context.getPackageManager()
+                .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
+        List<ResolveInfo> result = new ArrayList<>();
+        List<String> seen = new ArrayList<>();
+        for (ResolveInfo info : list) {
+            String component = new ComponentName(
+                    info.activityInfo.packageName, info.activityInfo.name).flattenToString();
+            if (!seen.contains(component)) {
+                seen.add(component);
+                result.add(info);
+            }
+        }
+        return result;
+    }
+
+    // Returns the current default HOME component, or null if none is set
+    // (i.e. the system resolver would be shown).
+    public static ComponentName currentHomeComponent(Context context) {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo info = context.getPackageManager()
+                .resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+        if (info == null || info.activityInfo == null)
+            return null;
+        String pkg = info.activityInfo.packageName;
+        if ("android".equals(pkg) || pkg.endsWith(".ResolverActivity")
+                || info.activityInfo.name.endsWith("ResolverActivity"))
+            return null;
+        return new ComponentName(pkg, info.activityInfo.name);
+    }
+
+    // Tries both known ways of changing the default launcher and logs the
+    // result of each. Which one works depends on the device/Android version.
+    private static boolean applyLauncher(Context context, ComponentName target) {
+        String component = target.flattenToString();
+        String pkg = target.getPackageName();
+
+        ShellResult r1 = runShell("cmd package set-home-activity " + component);
+        Log.i(TAG, "set-home-activity " + component + " exit=" + r1.exitCode
+                + " via=" + r1.via + " out=" + r1.output);
+        ComponentName now = currentHomeComponent(context);
+        if (now != null && now.getPackageName().equals(pkg))
+            return true;
+
+        ShellResult r2 = runShell("cmd role add-role-holder android.app.role.HOME " + pkg);
+        Log.i(TAG, "add-role-holder HOME " + pkg + " exit=" + r2.exitCode
+                + " via=" + r2.via + " out=" + r2.output);
+        now = currentHomeComponent(context);
+        return now != null && now.getPackageName().equals(pkg);
+    }
+
+    private static void switchLauncher(Context context, boolean connected) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        if (connected) {
+            String targetFlat = prefMain.getString(KEY_LAUNCHER_TARGET, null);
+            if (targetFlat == null || targetFlat.isEmpty()) {
+                Log.w(TAG, "Launcher switch enabled but no target launcher selected");
+                return;
+            }
+            ComponentName target = ComponentName.unflattenFromString(targetFlat);
+            if (target == null)
+                return;
+            ComponentName current = currentHomeComponent(context);
+            if (current != null && current.getPackageName().equals(target.getPackageName()))
+                return;
+            if (prefMain.getString(KEY_LAUNCHER_PREV, null) == null && current != null)
+                prefMain.edit().putString(KEY_LAUNCHER_PREV, current.flattenToString()).apply();
+            if (!applyLauncher(context, target))
+                toast(context, R.string.fork_launcher_switch_failed);
+        } else {
+            String prevFlat = prefMain.getString(KEY_LAUNCHER_PREV, null);
+            if (prevFlat == null)
+                return;
+            ComponentName prev = ComponentName.unflattenFromString(prevFlat);
+            if (prev == null) {
+                prefMain.edit().remove(KEY_LAUNCHER_PREV).apply();
+                return;
+            }
+            if (applyLauncher(context, prev))
+                prefMain.edit().remove(KEY_LAUNCHER_PREV).apply();
+            else
+                toast(context, R.string.fork_launcher_switch_failed);
+        }
+    }
+
+    // ------------------------------------------------------------ black mode
+
+    public static List<File> findBlPowerNodes() {
+        List<File> nodes = new ArrayList<>();
+        File dir = new File("/sys/class/backlight");
+        File[] children = dir.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                File node = new File(child, "bl_power");
+                if (node.exists())
+                    nodes.add(node);
+            }
+        }
+        return nodes;
+    }
+
+    public static boolean blackModeSupported() {
+        return !findBlPowerNodes().isEmpty();
+    }
+
+    public static boolean isBlackModeActive(Context context) {
+        return U.getPrefMain(context).getBoolean(KEY_BLACK_ACTIVE, false);
+    }
+
+    // Powers the built-in panel off (on=true, bl_power=4) or back on
+    // (on=false, bl_power=0) via root. Blocking; call from a background thread.
+    public static boolean setBlackMode(Context context, boolean on, boolean showToast) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        List<File> nodes = findBlPowerNodes();
+        if (nodes.isEmpty()) {
+            Log.w(TAG, "black mode: no bl_power node found under /sys/class/backlight");
+            if (showToast)
+                toast(context, R.string.fork_black_unsupported);
+            return false;
+        }
+        String value = on ? "4" : "0";
+        boolean success = false;
+        for (File node : nodes) {
+            ShellResult result = runRoot("echo " + value + " > " + node.getAbsolutePath());
+            if (result.ok()) {
+                // Verify by reading the node back as root.
+                ShellResult check = runRoot("cat " + node.getAbsolutePath());
+                if (check.ok() && check.output.startsWith(value))
+                    success = true;
+                else
+                    Log.w(TAG, "black mode: verify failed for " + node
+                            + " expected=" + value + " got=" + check.output);
+            }
+        }
+        if (success) {
+            prefMain.edit().putBoolean(KEY_BLACK_ACTIVE, on).apply();
+            requestTileUpdate(context);
+            Log.i(TAG, "black mode " + (on ? "ON" : "OFF"));
+        } else {
+            Log.w(TAG, "black mode: failed to set bl_power=" + value);
+            if (showToast)
+                toast(context, R.string.fork_black_failed);
+        }
+        return success;
+    }
+
+    public static void toggleBlackModeAsync(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> setBlackMode(appContext, !isBlackModeActive(appContext), true));
+    }
+
+    private static void requestTileUpdate(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                TileService.requestListeningState(context,
+                        new ComponentName(context, BlackTileService.class));
+            } catch (Throwable t) {
+                Log.w(TAG, "requestListeningState failed", t);
+            }
+        }
+    }
+
+    // Safety net: if black mode was left on but no external display is
+    // connected anymore (e.g. the app was killed), restore the panel.
+    public static void restoreBlackModeIfNoDisplay(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        if (!isBlackModeActive(appContext))
+            return;
+        DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
+        Display[] displays = dm != null ? dm.getDisplays() : new Display[0];
+        if (displays.length <= 1)
+            runAsync(() -> setBlackMode(appContext, false, false));
+    }
+
+    // Adds a black-mode toggle action to a notification being built.
+    public static void addBlackModeAction(NotificationCompat.Builder builder,
+                                          Context context, int requestCode) {
+        if (!blackModeSupported())
+            return;
+        Intent intent = new Intent(context, BlackModeService.class);
+        intent.setAction(BlackModeService.ACTION_TOGGLE);
+        PendingIntent pendingIntent = PendingIntent.getService(context, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        builder.addAction(0, context.getString(R.string.fork_black_toggle), pendingIntent);
+    }
+
+    // ------------------------------------------------------------ full auto
+
+    // Resolves which profile full-auto mode should load: the configured
+    // auto-start profile if set, otherwise the only profile if exactly one
+    // exists. Returns null when the target cannot be determined.
+    public static String resolveFullAutoProfile(Context context) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        String filename = prefMain.getString("hdmi_load_profile", "show_list");
+        if (!"show_list".equals(filename)) {
+            File file = new File(context.getFilesDir() + File.separator + filename);
+            if (file.exists())
+                return filename;
+        }
+        String[][] profiles = U.listProfiles(context);
+        if (profiles != null && profiles[0].length == 1)
+            return profiles[0][0];
+        return null;
+    }
+}

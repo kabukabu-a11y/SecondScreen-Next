@@ -16,7 +16,13 @@
 package com.farmerbb.secondscreen;
 
 import android.app.Application;
+import android.content.SharedPreferences;
 import android.os.Build;
+
+import androidx.appcompat.app.AppCompatDelegate;
+
+import com.farmerbb.secondscreen.util.ForkFeatures;
+import com.farmerbb.secondscreen.util.U;
 
 import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
@@ -28,5 +34,18 @@ public class SecondScreenApplication extends Application {
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             HiddenApiBypass.addHiddenApiExemptions("");
         }
+
+        // Fork: apply the selected theme (system / light / dark)
+        SharedPreferences prefMain = U.getPrefMain(this);
+        String themeMode = prefMain.getString(ForkFeatures.KEY_THEME_MODE, "system");
+        if("light".equals(themeMode))
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+        else if("dark".equals(themeMode))
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+        else
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+
+        // Fork: restore the panel if black mode was left on with no display
+        ForkFeatures.restoreBlackModeIfNoDisplay(this);
     }
 }

@@ -36,6 +36,7 @@ import com.farmerbb.secondscreen.activity.MainActivity;
 import com.farmerbb.secondscreen.activity.TurnOffActivity;
 import com.farmerbb.secondscreen.support.ServiceBinder;
 import com.farmerbb.secondscreen.support.ServiceInterface;
+import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
 
 // This is a long-running service started if the "Enable auto-start" preference is set.
@@ -54,11 +55,24 @@ public final class DisplayConnectionService extends Service implements ServiceIn
             Display[] displays = dm.getDisplays();
 
             try {
-                if(displays[displays.length - 2].getDisplayId() == Display.DEFAULT_DISPLAY
-                        && prefCurrent.getBoolean("not_active", true)) {
-                    Intent hdmiIntent = new Intent(DisplayConnectionService.this, HdmiActivity.class);
-                    hdmiIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(hdmiIntent);
+                if(displays[displays.length - 2].getDisplayId() == Display.DEFAULT_DISPLAY) {
+                    // Fork: keyboard/launcher/black-mode hooks on connect
+                    ForkFeatures.onDisplayConnected(DisplayConnectionService.this);
+
+                    if(prefCurrent.getBoolean("not_active", true)) {
+                        SharedPreferences prefMain = U.getPrefMain(DisplayConnectionService.this);
+                        String fullAutoProfile = prefMain.getBoolean(ForkFeatures.KEY_FULL_AUTO, false)
+                                ? ForkFeatures.resolveFullAutoProfile(DisplayConnectionService.this)
+                                : null;
+                        if(fullAutoProfile != null) {
+                            // Fork: fully automatic, load without confirmation
+                            U.loadProfile(DisplayConnectionService.this, fullAutoProfile);
+                        } else {
+                            Intent hdmiIntent = new Intent(DisplayConnectionService.this, HdmiActivity.class);
+                            hdmiIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(hdmiIntent);
+                        }
+                    }
                 }
             } catch (ArrayIndexOutOfBoundsException e) { /* Gracefully fail */ }
         }
@@ -77,8 +91,18 @@ public final class DisplayConnectionService extends Service implements ServiceIn
             Display[] displays = dm.getDisplays();
 
             try {
+                if(displays[displays.length - 1].getDisplayId() == Display.DEFAULT_DISPLAY) {
+                    // Fork: restore keyboard/launcher/panel on disconnect
+                    ForkFeatures.onDisplayDisconnected(DisplayConnectionService.this);
+                }
                 if(displays[displays.length - 1].getDisplayId() == Display.DEFAULT_DISPLAY
                         && !prefCurrent.getBoolean("not_active", true)) {
+                    // Fork: fully automatic, turn off without confirmation
+                    if(U.getPrefMain(DisplayConnectionService.this)
+                            .getBoolean(ForkFeatures.KEY_FULL_AUTO, false)) {
+                        U.turnOffProfile(DisplayConnectionService.this);
+                        return;
+                    }
                     SharedPreferences prefMain = U.getPrefMain(DisplayConnectionService.this);
                     if("quick_actions".equals(prefCurrent.getString("filename", "0"))) {
                         SharedPreferences prefSaved = U.getPrefQuickActions(DisplayConnectionService.this);
@@ -142,6 +166,9 @@ public final class DisplayConnectionService extends Service implements ServiceIn
                 .setOngoing(true)
                 .setShowWhen(false);
 
+        // Fork: black mode toggle action
+        ForkFeatures.addBlackModeAction(mBuilder, this, 10);
+
         // Set notification color on Lollipop
         mBuilder.setColor(ContextCompat.getColor(this, R.color.primary_dark))
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
@@ -161,5 +188,8 @@ public final class DisplayConnectionService extends Service implements ServiceIn
     public void onDestroy() {
         DisplayManager manager = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         manager.unregisterDisplayListener(listener);
+
+        // Fork: never leave the panel powered down when this service stops
+        ForkFeatures.restoreBlackModeIfNoDisplay(this);
     }
 }
