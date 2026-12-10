@@ -376,6 +376,20 @@
                 android:value="This is a short-lived service that is required to be run in the foreground to accomplish its tasks"/>
         </service>
 
+        <service
+            android:name="com.farmerbb.secondscreen.service.BlackModeService"
+            android:exported="false" />
+        <service
+            android:name="com.farmerbb.secondscreen.service.BlackTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_action_dock"
+            android:label="@string/fork_black_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

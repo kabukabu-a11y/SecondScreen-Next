@@ -232,4 +232,34 @@
     <string name="safe_mode_dialog">Leaving safe mode on is strongly recommended.\n\nDisabling this option allows SecondScreen to stay active across reboots. Only disable this option if you know how to restore your device\'s resolution and density settings via adb if something goes wrong.</string>
     <string name="shizuku_dialog">SecondScreen uses Shizuku to change device settings, such as resolution and density.\n\nPlease close this dialog once Shizuku permission has been granted.</string>
 
+    <!-- Fork additions -->
+    <string name="fork_theme_title">Theme</string>
+    <string-array name="fork_theme_entries">
+        <item>System default</item>
+        <item>Light</item>
+        <item>Dark</item>
+    </string-array>
+    <string-array name="fork_theme_values">
+        <item>system</item>
+        <item>light</item>
+        <item>dark</item>
+    </string-array>
+    <string name="fork_full_auto_title">Fully automatic switching</string>
+    <string name="fork_full_auto_summary">Load the auto-start profile on connect and turn it off on disconnect, without confirmation</string>
+    <string name="fork_ime_switch_title">Switch keyboard on connect</string>
+    <string name="fork_ime_switch_summary">Switch the default keyboard while a display is connected (Shizuku or root)</string>
+    <string name="fork_ime_select_title">Keyboard to use while connected</string>
+    <string name="fork_launcher_switch_title">Switch launcher on connect</string>
+    <string name="fork_launcher_switch_summary">Switch the default launcher while a display is connected (Shizuku or root)</string>
+    <string name="fork_launcher_select_title">Launcher to use while connected</string>
+    <string name="fork_black_auto_title">Black screen on connect</string>
+    <string name="fork_black_auto_summary">Power off the built-in panel automatically when a display is connected (root)</string>
+    <string name="fork_black_tile">Black screen</string>
+    <string name="fork_black_toggle">Toggle black screen</string>
+    <string name="fork_black_unsupported">Not supported on this device (no bl_power node)</string>
+    <string name="fork_black_failed">Failed to toggle black screen (root required)</string>
+    <string name="fork_not_selected">Not selected</string>
+    <string name="fork_ime_switch_failed">Failed to switch keyboard</string>
+    <string name="fork_launcher_switch_failed">Failed to switch launcher</string>
+
 </resources>
