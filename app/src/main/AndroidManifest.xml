@@ -78,6 +78,15 @@
         android:theme="@style/Theme.Secondscreen.2"
         tools:ignore="GoogleAppIndexingWarning">
         <activity
+            android:name="com.farmerbb.secondscreen.activity.BlackClockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="${appName}"
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|keyboardHidden" >
+        </activity>
+        <activity
             android:name="com.farmerbb.secondscreen.activity.DebugModeActivity"
             android:excludeFromRecents="true"
             android:label="${appName}"

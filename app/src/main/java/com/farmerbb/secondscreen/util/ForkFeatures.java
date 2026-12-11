@@ -206,7 +206,7 @@ public final class ForkFeatures {
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, true);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false))
-                setBlackMode(appContext, true, false);
+                startBlackClock(appContext);
         });
     }
 
@@ -215,6 +215,7 @@ public final class ForkFeatures {
         final Context appContext = context.getApplicationContext();
         runAsync(() -> {
             SharedPreferences prefMain = U.getPrefMain(appContext);
+            stopBlackClock(appContext);
             if (prefMain.getBoolean(KEY_BLACK_ACTIVE, false))
                 setBlackMode(appContext, false, false);
             if (prefMain.getBoolean(KEY_IME_SWITCH, false))
@@ -380,6 +381,23 @@ public final class ForkFeatures {
             else
                 toast(context, R.string.fork_launcher_switch_failed);
         }
+    }
+
+    // --------------------------------------------------------- black clock
+
+    // Black screen UI (tap for clock, swipe up to exit) on the built-in
+    // panel. Unlike bl_power panel-off, touch stays alive for the tap.
+    public static void startBlackClock(Context context) {
+        Intent intent = new Intent(context,
+                com.farmerbb.secondscreen.activity.BlackClockActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(intent);
+    }
+
+    public static void stopBlackClock(Context context) {
+        context.sendBroadcast(new Intent(
+                com.farmerbb.secondscreen.activity.BlackClockActivity.ACTION_FINISH)
+                .setPackage(context.getPackageName()));
     }
 
     // ------------------------------------------------------------ black mode
