@@ -258,6 +258,9 @@
     <string name="fork_black_toggle">Toggle black screen</string>
     <string name="fork_black_unsupported">Not supported on this device (no bl_power node)</string>
     <string name="fork_black_failed">Failed to toggle black screen (root required)</string>
+    <string name="fork_black_no_root">Black screen failed: could not get root (check the KernelSU/Magisk grant for this app)</string>
+    <string name="fork_black_no_node">Black screen failed: no bl_power node found under /sys/class/backlight</string>
+    <string name="fork_black_write_failed">Black screen failed: writing bl_power did not take effect</string>
     <string name="fork_not_selected">Not selected</string>
     <string name="fork_ime_switch_failed">Failed to switch keyboard</string>
     <string name="fork_launcher_switch_failed">Failed to switch launcher</string>
