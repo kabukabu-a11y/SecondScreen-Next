@@ -36,8 +36,8 @@
     <string name="action_uninstall">Disinstalla</string>
     <string name="am_restart_warning">Questo metodo non è suggerito quando si trasmette verso display wireless</string>
     <string name="any_profile">Qualunque profilo</string>
-    <string name="app_name">SecondScreen</string>
-    <string name="app_name_debug">SecondScreen (Debug)</string>
+    <string name="app_name">SecondScreen-Next</string>
+    <string name="app_name_debug">SecondScreen-Next (Debug)</string>
     <string name="available_actions">Azioni Disponibili</string>
     <string name="blacklisted">Per proteggere il tuo dispositivo, SecondScreen non ti permetterà di usare questa risoluzione e/o questo valore di densità.</string>
     <string name="both_versions_installed">Diverse versioni di SecondScreen sono installate sul tuo dispositivo. Solo una versione alla volta può essere installata.\n\nPremi Disinstalla per rimuovere la versione duplicata, poi riapri l\'app.</string>

@@ -36,8 +36,8 @@
     <string name="action_uninstall">Uninstall</string>
     <string name="am_restart_warning">This method is not recommended when mirroring to wireless displays</string>
     <string name="any_profile">Any profile</string>
-    <string name="app_name">SecondScreen</string>
-    <string name="app_name_debug">SecondScreen (Debug)</string>
+    <string name="app_name">SecondScreen-Next</string>
+    <string name="app_name_debug">SecondScreen-Next (Debug)</string>
     <string name="available_actions">Available Actions</string>
     <string name="blacklisted">To protect your device, SecondScreen will not allow you to use this resolution and/or density value.</string>
     <string name="both_versions_installed">Multiple versions of SecondScreen are installed on your device. Only one version may be installed at a time.\n\nPress Uninstall to remove the duplicate version, then reload the app.</string>
@@ -46,7 +46,7 @@
     <string name="decline">Decline</string>
     <string name="deleting_current_profile">Cannot delete the currently active profile</string>
     <string name="dialog_about_message">SecondScreen: better screen mirroring for Android devices\n\n&#169; %d Braden Farmer\nApp logo by mayowadavid</string>
-    <string name="dialog_about_title">About SecondScreen</string>
+    <string name="dialog_about_title">About SecondScreen-Next</string>
     <string name="dialog_are_you_sure">Are you sure?</string>
     <string name="dialog_delete_button_title">Delete profile</string>
     <string name="dialog_first_load">&#8226; Connect your display first, if you have not already done so.\n\n&#8226; Make sure you\'ve granted root/adb access to SecondScreen - otherwise, it won\'t do anything.\n\n&#8226; Hang tight for a few seconds as your device changes its resolution and density!\n\n&#8226; When the SecondScreen icon appears in the status bar, your device is ready to use.\n\n&#8226; For best results, connect any Bluetooth devices after the profile is finished loading.\n\n&#8226; When you\'re finished using your display, select the Turn Off option in the notification.</string>
@@ -67,13 +67,13 @@
     <string name="expert_mode_summary">Allow any user-defined value to be set for resolution and density</string>
     <string name="failed_to_save">Error: Failed to save profile!</string>
     <string name="first_run">This app requires elevated permissions to operate! As with all apps of this nature, improper use may potentially render your device unusable.\n\nThis app is intended for devices with AOSP or Google experience ROMs only! It is not guaranteed to function properly on devices with manufacturer-skinned ROMs.\n\nBy pressing Accept, you acknowledge that you are SOLELY held responsible for how you use this app, for the type of device you use it on, and for the methods of obtaining elevated permissions on your device.</string>
-    <string name="hdmi_checkbox">Start SecondScreen when connecting a display</string>
+    <string name="hdmi_checkbox">Start SecondScreen-Next when connecting a display</string>
     <string name="hdmi_connected">Display connected</string>
     <string name="label_load_profile">Load Profile</string>
     <string name="label_profile_active">Profile Active</string>
     <string name="label_quick_actions">Quick Actions</string>
-    <string name="loading_profile">Loading SecondScreen&#8230;</string>
-    <string name="notification">SecondScreen is active</string>
+    <string name="loading_profile">Loading SecondScreen-Next&#8230;</string>
+    <string name="notification">SecondScreen-Next is active</string>
     <string name="notification_settings">Notification settings</string>
     <string name="new_device_message">SecondScreen appears to have been restored from a backup.\n\nIf this is a different device, please clear app data and re-run SecondScreen to ensure that it operates correctly (otherwise, problems may occur).</string>
     <string name="no_profiles_found">No profiles found</string>
@@ -112,8 +112,8 @@
     <string name="select_screen_type">Select screen type:</string>
     <string name="show_list">Show list of profiles</string>
     <string name="this_profile">This profile</string>
-    <string name="turning_off_profile">Turning SecondScreen off&#8230;</string>
-    <string name="welcome">Welcome to SecondScreen</string>
+    <string name="turning_off_profile">Turning SecondScreen-Next off&#8230;</string>
+    <string name="welcome">Welcome to SecondScreen-Next</string>
     <string name="welcome_message">Tap the plus button to create your first profile</string>
     <string name="title_activity_profile_edit">Edit Profile</string>
     <string name="pref_header_display_settings">Display settings</string>
