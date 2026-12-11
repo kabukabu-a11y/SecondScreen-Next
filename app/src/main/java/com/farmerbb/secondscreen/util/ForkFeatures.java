@@ -67,6 +67,7 @@ public final class ForkFeatures {
     public static final String KEY_LAUNCHER_PREV = "fork_launcher_prev";     // component flatten
     public static final String KEY_BLACK_AUTO = "fork_black_auto";           // boolean
     public static final String KEY_BLACK_ACTIVE = "fork_black_active";       // boolean
+    public static final String KEY_BLACK_DOZE_SAVED = "fork_black_doze_saved"; // k=v;k=v
 
     private ForkFeatures() {}
 
@@ -246,19 +247,38 @@ public final class ForkFeatures {
             // does not overwrite it with the target IME.
             if (prefMain.getString(KEY_IME_PREV, null) == null && current != null)
                 prefMain.edit().putString(KEY_IME_PREV, current).apply();
-            ShellResult result = runShell("ime set " + target);
-            if (!result.ok())
+            if (!applyIme(context, target))
                 toast(context, R.string.fork_ime_switch_failed);
         } else {
             String prev = prefMain.getString(KEY_IME_PREV, null);
             if (prev == null)
                 return;
-            ShellResult result = runShell("ime set " + prev);
-            if (result.ok())
+            if (applyIme(context, prev))
                 prefMain.edit().remove(KEY_IME_PREV).apply();
             else
                 toast(context, R.string.fork_ime_switch_failed);
         }
+    }
+
+    // Enables then selects an IME and verifies it took effect. `ime set`
+    // alone fails (often with exit code 0) when the IME is not enabled yet,
+    // and shell-context failures do not always surface in the exit code,
+    // so verify against the secure setting and retry as root.
+    private static boolean applyIme(Context context, String target) {
+        String command = "ime enable " + target + "; ime set " + target;
+        ShellResult r = runShell(command);
+        Log.i(TAG, "ime set " + target + " exit=" + r.exitCode
+                + " via=" + r.via + " out=" + r.output);
+        if (target.equals(Settings.Secure.getString(
+                context.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD)))
+            return true;
+        if (!"root".equals(r.via)) {
+            ShellResult r2 = runRoot(command);
+            Log.i(TAG, "ime set (root retry) " + target + " exit=" + r2.exitCode
+                    + " out=" + r2.output);
+        }
+        return target.equals(Settings.Secure.getString(
+                context.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD));
     }
 
     // ------------------------------------------------------------- launcher
@@ -303,18 +323,29 @@ public final class ForkFeatures {
         String component = target.flattenToString();
         String pkg = target.getPackageName();
 
-        ShellResult r1 = runShell("cmd package set-home-activity " + component);
-        Log.i(TAG, "set-home-activity " + component + " exit=" + r1.exitCode
-                + " via=" + r1.via + " out=" + r1.output);
-        ComponentName now = currentHomeComponent(context);
-        if (now != null && now.getPackageName().equals(pkg))
-            return true;
-
-        ShellResult r2 = runShell("cmd role add-role-holder android.app.role.HOME " + pkg);
-        Log.i(TAG, "add-role-holder HOME " + pkg + " exit=" + r2.exitCode
-                + " via=" + r2.via + " out=" + r2.output);
-        now = currentHomeComponent(context);
-        return now != null && now.getPackageName().equals(pkg);
+        // cmd failures often exit 0, so verification decides, and a failed
+        // shell-context attempt is retried as root.
+        String[] commands = {
+                "cmd package set-home-activity " + component,
+                "cmd role add-role-holder android.app.role.HOME " + pkg
+        };
+        for (String command : commands) {
+            ShellResult r = runShell(command);
+            Log.i(TAG, command + " exit=" + r.exitCode
+                    + " via=" + r.via + " out=" + r.output);
+            ComponentName now = currentHomeComponent(context);
+            if (now != null && now.getPackageName().equals(pkg))
+                return true;
+            if (!"root".equals(r.via)) {
+                ShellResult r2 = runRoot(command);
+                Log.i(TAG, command + " (root retry) exit=" + r2.exitCode
+                        + " out=" + r2.output);
+                now = currentHomeComponent(context);
+                if (now != null && now.getPackageName().equals(pkg))
+                    return true;
+            }
+        }
+        return false;
     }
 
     private static void switchLauncher(Context context, boolean connected) {
@@ -432,6 +463,12 @@ public final class ForkFeatures {
             }
         }
         if (success) {
+            // bl_power alone leaves touch + ambient display alive, so a tap
+            // still pulses the clock. Suppress doze gestures while black.
+            if (on)
+                suppressDozeGestures(context);
+            else
+                restoreDozeGestures(context);
             prefMain.edit().putBoolean(KEY_BLACK_ACTIVE, on).apply();
             requestTileUpdate(context);
             Log.i(TAG, "black mode " + (on ? "ON" : "OFF"));
@@ -442,6 +479,48 @@ public final class ForkFeatures {
                         + (lastError.isEmpty() ? "" : " (" + lastError + ")"));
         }
         return success;
+    }
+
+    private static final String[] DOZE_KEYS = {
+            "doze_always_on", "doze_tap_gesture",
+            "doze_pulse_on_double_tap", "wake_gesture_enabled"
+    };
+
+    private static void suppressDozeGestures(Context context) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        if (prefMain.getString(KEY_BLACK_DOZE_SAVED, null) != null)
+            return;
+        StringBuilder saved = new StringBuilder();
+        for (String key : DOZE_KEYS) {
+            ShellResult get = runRoot("settings get secure " + key);
+            String value = get.ok() ? get.output.trim() : "null";
+            if (saved.length() > 0)
+                saved.append(';');
+            saved.append(key).append('=').append(value);
+            runRoot("settings put secure " + key + " 0");
+        }
+        prefMain.edit().putString(KEY_BLACK_DOZE_SAVED, saved.toString()).apply();
+        Log.i(TAG, "doze gestures suppressed, saved=" + saved);
+    }
+
+    private static void restoreDozeGestures(Context context) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        String saved = prefMain.getString(KEY_BLACK_DOZE_SAVED, null);
+        if (saved == null)
+            return;
+        for (String pair : saved.split(";")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0)
+                continue;
+            String key = pair.substring(0, eq);
+            String value = pair.substring(eq + 1);
+            if ("null".equals(value) || value.isEmpty())
+                runRoot("settings delete secure " + key);
+            else
+                runRoot("settings put secure " + key + " " + value);
+        }
+        prefMain.edit().remove(KEY_BLACK_DOZE_SAVED).apply();
+        Log.i(TAG, "doze gestures restored");
     }
 
     public static void toggleBlackModeAsync(final Context context) {
