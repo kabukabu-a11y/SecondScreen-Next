@@ -29,10 +29,3 @@ jobs:
         with:
           name: SecondScreen-kabu-unsigned
           path: app/build/outputs/apk/paid/release/*.apk
-      - name: Publish APK to release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: kabu1
-          name: 2.9.4+kabu.1 (unsigned)
-          prerelease: true
-          files: app/build/outputs/apk/paid/release/*.apk
