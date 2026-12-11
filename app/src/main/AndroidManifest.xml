@@ -59,6 +59,15 @@
         <package android:name="com.farmerbb.secondscreen.support" />
         <package android:name="com.farmerbb.taskbar" />
         <package android:name="com.farmerbb.taskbar.paid" />
+        <!-- Package visibility (Android 11+): without these, the launcher
+             picker query returns an empty list and IME labels cannot load. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
     </queries>
 
     <application
