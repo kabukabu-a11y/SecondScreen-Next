@@ -107,21 +107,42 @@ public final class ForkFeatures {
 
     private static ShellResult execProcess(Process process, String via) {
         StringBuilder out = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(process.getInputStream()))) {
-            String line;
-            while ((line = reader.readLine()) != null)
-                out.append(line).append('\n');
-        } catch (Exception e) {
-            Log.w(TAG, "reading output failed (" + via + ")", e);
-        }
+        // Read output on a side thread: reading inline would block forever
+        // if su waits on a permission prompt that never gets answered.
+        Thread reader = new Thread(() -> {
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    synchronized (out) {
+                        out.append(line).append('\n');
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "reading output failed (" + via + ")", e);
+            }
+        });
+        reader.setDaemon(true);
+        reader.start();
         int exit = -1;
         try {
-            exit = process.waitFor();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS))
+                    exit = process.exitValue();
+                else {
+                    process.destroyForcibly();
+                    Log.w(TAG, "command timed out (" + via + ")");
+                }
+            } else {
+                exit = process.waitFor();
+            }
+            reader.join(2000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        return new ShellResult(exit, out.toString().trim(), via);
+        synchronized (out) {
+            return new ShellResult(exit, out.toString().trim(), via);
+        }
     }
 
     // Runs a shell command, preferring Shizuku and falling back to root.
@@ -160,8 +181,12 @@ public final class ForkFeatures {
     }
 
     private static void toast(final Context context, final int messageRes) {
+        toastText(context, context.getString(messageRes));
+    }
+
+    private static void toastText(final Context context, final String message) {
         new Handler(Looper.getMainLooper()).post(() ->
-                Toast.makeText(context.getApplicationContext(), messageRes, Toast.LENGTH_SHORT).show());
+                Toast.makeText(context.getApplicationContext(), message, Toast.LENGTH_LONG).show());
     }
 
     private static void runAsync(Runnable runnable) {
@@ -328,22 +353,41 @@ public final class ForkFeatures {
 
     // ------------------------------------------------------------ black mode
 
-    public static List<File> findBlPowerNodes() {
+    // Cached result of the root probe below; null = not probed yet.
+    private static volatile List<File> blPowerNodesCache;
+
+    // Finds bl_power nodes via root. The app process itself usually cannot
+    // even list /sys/class/backlight (SELinux denies appdomain access on
+    // Pixels), so probing with plain File checks false-negatives even when
+    // root has been granted. Blocking; call from a background thread.
+    // Returns null if root could not be obtained.
+    public static List<File> probeBlPowerNodes() {
+        ShellResult id = runRoot("id -u");
+        if (!id.ok() || !"0".equals(id.output.trim())) {
+            Log.w(TAG, "black mode: root not available (exit=" + id.exitCode
+                    + " out=" + id.output + ")");
+            return null;
+        }
         List<File> nodes = new ArrayList<>();
-        File dir = new File("/sys/class/backlight");
-        File[] children = dir.listFiles();
-        if (children != null) {
-            for (File child : children) {
-                File node = new File(child, "bl_power");
-                if (node.exists())
-                    nodes.add(node);
+        ShellResult ls = runRoot("ls /sys/class/backlight/*/bl_power 2>/dev/null");
+        if (ls.ok()) {
+            for (String line : ls.output.split("\n")) {
+                String path = line.trim();
+                if (path.startsWith("/sys/"))
+                    nodes.add(new File(path));
             }
         }
+        blPowerNodesCache = nodes;
+        Log.i(TAG, "black mode: bl_power nodes via root: " + nodes);
         return nodes;
     }
 
+    // Cheap UI-thread check. Unknown (not probed yet) counts as supported so
+    // the feature is not pre-disabled by a probe the app process cannot do;
+    // the real verdict comes from the root probe in setBlackMode().
     public static boolean blackModeSupported() {
-        return !findBlPowerNodes().isEmpty();
+        List<File> cached = blPowerNodesCache;
+        return cached == null || !cached.isEmpty();
     }
 
     public static boolean isBlackModeActive(Context context) {
@@ -354,25 +398,37 @@ public final class ForkFeatures {
     // (on=false, bl_power=0) via root. Blocking; call from a background thread.
     public static boolean setBlackMode(Context context, boolean on, boolean showToast) {
         SharedPreferences prefMain = U.getPrefMain(context);
-        List<File> nodes = findBlPowerNodes();
-        if (nodes.isEmpty()) {
-            Log.w(TAG, "black mode: no bl_power node found under /sys/class/backlight");
+        List<File> nodes = probeBlPowerNodes();
+        if (nodes == null) {
             if (showToast)
-                toast(context, R.string.fork_black_unsupported);
+                toast(context, R.string.fork_black_no_root);
+            return false;
+        }
+        if (nodes.isEmpty()) {
+            Log.w(TAG, "black mode: no bl_power node under /sys/class/backlight (via root)");
+            if (showToast)
+                toast(context, R.string.fork_black_no_node);
             return false;
         }
         String value = on ? "4" : "0";
         boolean success = false;
+        String lastError = "";
         for (File node : nodes) {
             ShellResult result = runRoot("echo " + value + " > " + node.getAbsolutePath());
             if (result.ok()) {
                 // Verify by reading the node back as root.
                 ShellResult check = runRoot("cat " + node.getAbsolutePath());
-                if (check.ok() && check.output.startsWith(value))
+                if (check.ok() && check.output.trim().startsWith(value))
                     success = true;
-                else
+                else {
+                    lastError = "read-back=" + check.output.trim();
                     Log.w(TAG, "black mode: verify failed for " + node
                             + " expected=" + value + " got=" + check.output);
+                }
+            } else {
+                lastError = result.output.trim();
+                Log.w(TAG, "black mode: write failed for " + node
+                        + " exit=" + result.exitCode + " out=" + result.output);
             }
         }
         if (success) {
@@ -382,7 +438,8 @@ public final class ForkFeatures {
         } else {
             Log.w(TAG, "black mode: failed to set bl_power=" + value);
             if (showToast)
-                toast(context, R.string.fork_black_failed);
+                toastText(context, context.getString(R.string.fork_black_write_failed)
+                        + (lastError.isEmpty() ? "" : " (" + lastError + ")"));
         }
         return success;
     }
