@@ -253,7 +253,16 @@
     <string name="fork_launcher_switch_summary">Switch the default launcher while a display is connected (Shizuku or root)</string>
     <string name="fork_launcher_select_title">Launcher to use while connected</string>
     <string name="fork_black_auto_title">Black screen on connect</string>
-    <string name="fork_black_auto_summary">Power off the built-in panel automatically when a display is connected (root)</string>
+    <string name="fork_black_auto_summary">Black out the built-in panel automatically when a display is connected</string>
+    <string name="fork_black_mode_title">Black screen style</string>
+    <string-array name="fork_black_mode_entries">
+        <item>Black clock (tap for clock, swipe up to exit)</item>
+        <item>Panel power off (root)</item>
+    </string-array>
+    <string-array name="fork_black_mode_values">
+        <item>clock</item>
+        <item>panel</item>
+    </string-array>
     <string name="fork_black_tile">Black screen</string>
     <string name="fork_black_toggle">Toggle black screen</string>
     <string name="fork_black_unsupported">Not supported on this device (no bl_power node)</string>

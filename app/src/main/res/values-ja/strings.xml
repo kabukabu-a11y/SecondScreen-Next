@@ -253,7 +253,12 @@
     <string name="fork_launcher_switch_summary">ディスプレイ接続中、デフォルトのランチャーを切り替える（Shizuku または root）</string>
     <string name="fork_launcher_select_title">接続中に使用するランチャー</string>
     <string name="fork_black_auto_title">接続時に真っ黒画面にする</string>
-    <string name="fork_black_auto_summary">ディスプレイ接続時に、本体パネルを自動的に消灯する（root）</string>
+    <string name="fork_black_auto_summary">ディスプレイ接続時に、本体画面を自動的に真っ黒にする</string>
+    <string name="fork_black_mode_title">真っ黒画面の方式</string>
+    <string-array name="fork_black_mode_entries">
+        <item>黒画面＋時計（タップで時計、上スワイプで戻る）</item>
+        <item>パネル電源オフ（root）</item>
+    </string-array>
     <string name="fork_black_tile">真っ黒画面</string>
     <string name="fork_black_toggle">真っ黒画面を切り替える</string>
     <string name="fork_black_unsupported">この端末では対応していません（bl_power ノードがありません）</string>
