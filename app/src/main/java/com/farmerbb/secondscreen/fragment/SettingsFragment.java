@@ -133,6 +133,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_IME_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_IME_SWITCH, false));
         editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
         editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefMain.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
+        editor.putString(ForkFeatures.KEY_BLACK_MODE, prefMain.getString(ForkFeatures.KEY_BLACK_MODE, "clock"));
         String imeTarget = prefMain.getString(ForkFeatures.KEY_IME_TARGET, null);
         if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
         String launcherTarget = prefMain.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
@@ -342,6 +343,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_IME_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_IME_SWITCH, false));
         editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
         editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefNew.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
+        editor.putString(ForkFeatures.KEY_BLACK_MODE, prefNew.getString(ForkFeatures.KEY_BLACK_MODE, "clock"));
         String imeTarget = prefNew.getString(ForkFeatures.KEY_IME_TARGET, null);
         if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
         String launcherTarget = prefNew.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
@@ -360,6 +362,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         prefNewEditor.remove(ForkFeatures.KEY_IME_SWITCH);
         prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_SWITCH);
         prefNewEditor.remove(ForkFeatures.KEY_BLACK_AUTO);
+        prefNewEditor.remove(ForkFeatures.KEY_BLACK_MODE);
         prefNewEditor.remove(ForkFeatures.KEY_IME_TARGET);
         prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_TARGET);
         prefNewEditor.apply();

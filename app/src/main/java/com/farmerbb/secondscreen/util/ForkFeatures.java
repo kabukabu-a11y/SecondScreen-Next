@@ -66,6 +66,7 @@ public final class ForkFeatures {
     public static final String KEY_LAUNCHER_TARGET = "fork_launcher_target"; // component flatten
     public static final String KEY_LAUNCHER_PREV = "fork_launcher_prev";     // component flatten
     public static final String KEY_BLACK_AUTO = "fork_black_auto";           // boolean
+    public static final String KEY_BLACK_MODE = "fork_black_mode";           // clock|panel
     public static final String KEY_BLACK_ACTIVE = "fork_black_active";       // boolean
     public static final String KEY_BLACK_DOZE_SAVED = "fork_black_doze_saved"; // k=v;k=v
 
@@ -205,8 +206,12 @@ public final class ForkFeatures {
                 switchIme(appContext, true);
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, true);
-            if (prefMain.getBoolean(KEY_BLACK_AUTO, false))
-                startBlackClock(appContext);
+            if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
+                if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
+                    setBlackMode(appContext, true, false);
+                else
+                    startBlackClock(appContext);
+            }
         });
     }
 
