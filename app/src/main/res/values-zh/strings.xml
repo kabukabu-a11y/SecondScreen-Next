@@ -36,8 +36,8 @@
     <string name="action_uninstall">卸载</string>
     <string name="am_restart_warning">当投影到无线设备是，不推荐此模式</string>
     <string name="any_profile">任意配置文件</string>
-    <string name="app_name">SecondScreen</string>
-    <string name="app_name_debug">SecondScreen (Debug)</string>
+    <string name="app_name">SecondScreen-Next</string>
+    <string name="app_name_debug">SecondScreen-Next (Debug)</string>
     <string name="available_actions">可用操作</string>
     <string name="blacklisted">为了保护您的设备，SecondScreen将不允许您使用此分辨率或DPI.</string>
     <string name="both_versions_installed">您的设备上安装了多个版本的SecondScreen. 同时仅支持一个版本的SecondScreen.\n\n请卸载其他版本的SecondScreen，并重新启动.</string>

@@ -36,8 +36,8 @@
     <string name="action_uninstall">アンインストール</string>
     <string name="am_restart_warning">ワイヤレスディスプレイへのミラーリング時はこの方法は推奨されません</string>
     <string name="any_profile">任意のプロファイル</string>
-    <string name="app_name">SecondScreen</string>
-    <string name="app_name_debug">SecondScreen (Debug)</string>
+    <string name="app_name">SecondScreen-Next</string>
+    <string name="app_name_debug">SecondScreen-Next (Debug)</string>
     <string name="available_actions">利用可能なアクション</string>
     <string name="blacklisted">端末を保護するため、SecondScreen ではこの解像度や密度の値を使用できません。</string>
     <string name="both_versions_installed">SecondScreen の複数のバージョンが端末にインストールされています。同時にインストールできるのは1つのバージョンだけです。\n\n\"アンインストール\"を押して重複したバージョンを削除し、アプリを再読み込みしてください。</string>
@@ -46,7 +46,7 @@
     <string name="decline">同意しない</string>
     <string name="deleting_current_profile">現在有効なプロファイルは削除できません</string>
     <string name="dialog_about_message">SecondScreen: Android 端末でより快適な画面ミラーリングを\n\n&#169; %d Braden Farmer\nアプリアイコン: mayowadavid</string>
-    <string name="dialog_about_title">SecondScreen について</string>
+    <string name="dialog_about_title">SecondScreen-Next について</string>
     <string name="dialog_are_you_sure">よろしいですか？</string>
     <string name="dialog_delete_button_title">プロファイルを削除</string>
     <string name="dialog_first_load">&#8226; まだ接続していない場合は、先にディスプレイを接続してください。\n\n&#8226; SecondScreen に root/adb アクセスを許可していることを確認してください。許可していないと何も動作しません。\n\n&#8226; 端末の解像度と密度が切り替わるまで、数秒お待ちください！\n\n&#8226; ステータスバーに SecondScreen のアイコンが表示されたら、端末を使用できます。\n\n&#8226; 最適な結果を得るには、Bluetooth デバイスはプロファイルの読み込みが完了してから接続してください。\n\n&#8226; ディスプレイの使用が終わったら、通知の\"オフにする\"を選択してください。</string>
@@ -67,13 +67,13 @@
     <string name="expert_mode_summary">解像度と密度に任意のユーザー定義値を設定できるようにする</string>
     <string name="failed_to_save">エラー: プロファイルの保存に失敗しました！</string>
     <string name="first_run">このアプリの動作には、昇格した権限が必要です！ この種のアプリすべてに言えることですが、不適切に使用すると端末が使用できなくなる可能性があります。\n\nこのアプリは、AOSP または Google 体験 ROM を搭載した端末専用です！ メーカー独自のスキンを搭載した ROM の端末では、正しく動作することは保証されません。\n\n\"同意する\"を押すことで、このアプリの使用方法、使用する端末の種類、および端末で昇格した権限を取得する方法について、あなた自身が単独で責任を負うことを認めたものとみなされます。</string>
-    <string name="hdmi_checkbox">ディスプレイ接続時に SecondScreen を起動する</string>
+    <string name="hdmi_checkbox">ディスプレイ接続時に SecondScreen-Next を起動する</string>
     <string name="hdmi_connected">ディスプレイが接続されました</string>
     <string name="label_load_profile">プロファイルを読み込む</string>
     <string name="label_profile_active">プロファイル有効</string>
     <string name="label_quick_actions">クイックアクション</string>
-    <string name="loading_profile">SecondScreen を読み込んでいます&#8230;</string>
-    <string name="notification">SecondScreen が有効です</string>
+    <string name="loading_profile">SecondScreen-Next を読み込んでいます&#8230;</string>
+    <string name="notification">SecondScreen-Next が有効です</string>
     <string name="notification_settings">通知設定</string>
     <string name="new_device_message">SecondScreen はバックアップから復元されたようです。\n\nこれが別の端末である場合は、アプリデータを消去して SecondScreen を再実行し、正しく動作することを確認してください（そうしないと問題が発生する可能性があります）。</string>
     <string name="no_profiles_found">プロファイルが見つかりません</string>
@@ -112,8 +112,8 @@
     <string name="select_screen_type">画面タイプを選択:</string>
     <string name="show_list">プロファイル一覧を表示</string>
     <string name="this_profile">このプロファイル</string>
-    <string name="turning_off_profile">SecondScreen をオフにしています&#8230;</string>
-    <string name="welcome">SecondScreen へようこそ</string>
+    <string name="turning_off_profile">SecondScreen-Next をオフにしています&#8230;</string>
+    <string name="welcome">SecondScreen-Next へようこそ</string>
     <string name="welcome_message">＋ボタンをタップして最初のプロファイルを作成してください</string>
     <string name="title_activity_profile_edit">プロファイルを編集</string>
     <string name="pref_header_display_settings">ディスプレイ設定</string>

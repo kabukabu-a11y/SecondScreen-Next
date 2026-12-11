@@ -1,4 +1,6 @@
-![SecondScreen](http://i.imgur.com/EkYuo7A.png "SecondScreen")
+# SecondScreen-Next
+
+![SecondScreen-Next](http://i.imgur.com/EkYuo7A.png "SecondScreen-Next")
 
 SecondScreen is an application designed for power users that frequently connect their Android devices to external displays. It works with your existing screen mirroring solution to give you the best experience possible. With SecondScreen, you can change your device's resolution and density to fit your TV or monitor, enable always-on desktop mode in Chrome, and even turn your device's backlight off, among several other features.
 
@@ -50,9 +52,9 @@ SecondScreen is an application designed for power users that frequently connect 
 * Asbesbopispa (Italian)
 * czheji (Chinese)
 
-## Fork (kabukabu)
+## About this fork
 
-This is a fork of [farmerbb/SecondScreen](https://github.com/farmerbb/SecondScreen)
+SecondScreen-Next is a fork of [farmerbb/SecondScreen](https://github.com/farmerbb/SecondScreen)
 (Apache License 2.0; see LICENSE and NOTICE). The application ID is changed to
 `com.kabukabu.secondscreen` so it can be installed alongside the original.
 
