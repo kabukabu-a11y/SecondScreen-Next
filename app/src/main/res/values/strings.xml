@@ -274,4 +274,28 @@
     <string name="fork_ime_switch_failed">Failed to switch keyboard</string>
     <string name="fork_launcher_switch_failed">Failed to switch launcher</string>
 
+    <string name="fork_audio_output_title">Preferred audio output</string>
+    <string-array name="fork_audio_output_entries">
+        <item>Auto</item>
+        <item>Bluetooth</item>
+        <item>Built-in speaker</item>
+        <item>USB</item>
+    </string-array>
+    <string-array name="fork_audio_output_values">
+        <item>auto</item>
+        <item>bluetooth</item>
+        <item>speaker</item>
+        <item>usb</item>
+    </string-array>
+    <string name="fork_display_target_title">Display output target</string>
+    <string-array name="fork_display_target_entries">
+        <item>Auto</item>
+        <item>Built-in display</item>
+        <item>External display</item>
+    </string-array>
+    <string-array name="fork_display_target_values">
+        <item>auto</item>
+        <item>builtin</item>
+        <item>external</item>
+    </string-array>
 </resources>

@@ -134,6 +134,8 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
         editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefMain.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
         editor.putString(ForkFeatures.KEY_BLACK_MODE, prefMain.getString(ForkFeatures.KEY_BLACK_MODE, "clock"));
+        editor.putString(ForkFeatures.KEY_AUDIO_OUTPUT, prefMain.getString(ForkFeatures.KEY_AUDIO_OUTPUT, "auto"));
+        editor.putString(ForkFeatures.KEY_DISPLAY_TARGET, prefMain.getString(ForkFeatures.KEY_DISPLAY_TARGET, "auto"));
         String imeTarget = prefMain.getString(ForkFeatures.KEY_IME_TARGET, null);
         if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
         String launcherTarget = prefMain.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
@@ -153,6 +155,13 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("fork_launcher_select").setOnPreferenceClickListener(this);
             findPreference("fork_ime_switch").setOnPreferenceClickListener(this);
             findPreference("fork_launcher_switch").setOnPreferenceClickListener(this);
+            ((ListPreference) findPreference("fork_audio_output"))
+                    .setOnPreferenceChangeListener((preference, newValue) -> {
+                        U.getPrefMain(getActivity()).edit()
+                                .putString(ForkFeatures.KEY_AUDIO_OUTPUT, (String) newValue).apply();
+                        ForkFeatures.applyAudioOutput(getActivity());
+                        return true;
+                    });
             ((ListPreference) findPreference("fork_theme_mode"))
                     .setOnPreferenceChangeListener((preference, newValue) -> {
                         String mode = (String) newValue;

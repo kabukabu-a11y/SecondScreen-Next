@@ -210,8 +210,16 @@ public final class U {
             return "settings put secure display_density_forced " + args;
     }
 
+    // Fork: which display the profile commands target.
+    private static boolean useExternalDisplay(Context context) {
+        String target = getPrefMain(context).getString(ForkFeatures.KEY_DISPLAY_TARGET, "auto");
+        if("external".equals(target)) return true;
+        if("builtin".equals(target)) return false;
+        return isDesktopModeActive(context);
+    }
+
     public static String sizeCommand(Context context, String args) {
-        if(isDesktopModeActive(context))
+        if(useExternalDisplay(context))
             return "wm size " + args + " -d " + getExternalDisplayID(context);
         else if(Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR1)
             return "wm size " + args;
@@ -220,7 +228,7 @@ public final class U {
     }
 
     public static String densityCommand(Context context, String args) {
-        if(isDesktopModeActive(context))
+        if(useExternalDisplay(context))
             return "wm density " + args + " -d " + getExternalDisplayID(context);
         if(Build.VERSION.SDK_INT > Build.VERSION_CODES.JELLY_BEAN_MR1)
             return "wm density " + args;
@@ -229,7 +237,7 @@ public final class U {
     }
 
     public static String overscanCommand(Context context, String args) {
-        if(isDesktopModeActive(context))
+        if(useExternalDisplay(context))
             return "wm overscan " + args + " -d " + getExternalDisplayID(context);
         else
             return "wm overscan " + args;
