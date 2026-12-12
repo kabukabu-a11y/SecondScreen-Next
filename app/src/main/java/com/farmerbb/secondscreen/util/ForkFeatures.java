@@ -249,9 +249,9 @@ public final class ForkFeatures {
         // the band only appears in non-fullscreen apps, so it is the status
         // bar inset. Hide the status bar while connected instead.
         if (connected)
-            runShell("settings put global policy_control immersive.status=*");
+            runShell("wm overscan 0," + (-px) + ",0,0");
         else
-            runShell("settings put global policy_control null");
+            runShell("wm overscan reset");
     }
 
     // ------------------------------------------------------- audio output

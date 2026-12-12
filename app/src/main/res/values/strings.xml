@@ -300,7 +300,7 @@
     </string-array>
     <string name="fork_overscan_expand_title">Hide status bar while connected (band fix)</string>
     <string-array name="fork_overscan_expand_entries">
-        <item>Off</item><item>On</item><item>On</item><item>On</item><item>On</item>
+        <item>Off</item><item>60px</item><item>120px</item><item>180px</item><item>240px</item>
     </string-array>
     <string-array name="fork_overscan_expand_values">
         <item>0</item><item>60</item><item>120</item><item>180</item><item>240</item>
