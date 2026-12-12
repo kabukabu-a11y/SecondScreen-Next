@@ -71,6 +71,7 @@ public final class ForkFeatures {
     public static final String KEY_BLACK_DOZE_SAVED = "fork_black_doze_saved"; // k=v;k=v
     public static final String KEY_AUDIO_OUTPUT = "fork_audio_output";       // auto|bluetooth|speaker|usb
     public static final String KEY_DISPLAY_TARGET = "fork_display_target";   // auto|builtin|external
+    public static final String KEY_OVERSCAN_EXPAND = "fork_overscan_expand"; // px string, 0=off
 
     private ForkFeatures() {}
 
@@ -209,6 +210,7 @@ public final class ForkFeatures {
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, true);
             applyAudioOutput(appContext);
+            applyOverscanExpand(appContext, true);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
                 if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
                     setBlackMode(appContext, true, false);
@@ -230,7 +232,23 @@ public final class ForkFeatures {
                 switchIme(appContext, false);
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, false);
+            applyOverscanExpand(appContext, false);
         });
+    }
+
+    // Negative overscan to fill pillarbox bands when mirroring 16:9 on a
+    // taller panel. Applied on connect, reset on disconnect.
+    public static void applyOverscanExpand(final Context context, boolean connected) {
+        int px = 0;
+        try {
+            px = Integer.parseInt(U.getPrefMain(context)
+                    .getString(KEY_OVERSCAN_EXPAND, "0"));
+        } catch (Exception ignored) {}
+        if (px <= 0) return;
+        if (connected)
+            runShell("wm overscan " + (-px) + ",0," + (-px) + ",0");
+        else
+            runShell("wm overscan reset");
     }
 
     // ------------------------------------------------------- audio output

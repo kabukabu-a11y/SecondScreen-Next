@@ -109,6 +109,14 @@
         android:summary="%s"
         android:title="@string/fork_display_target_title" />
 
+    <ListPreference
+        android:defaultValue="0"
+        android:entries="@array/fork_overscan_expand_entries"
+        android:entryValues="@array/fork_overscan_expand_values"
+        android:key="fork_overscan_expand"
+        android:summary="%s"
+        android:title="@string/fork_overscan_expand_title" />
+
     <CheckBoxPreference
         android:defaultValue="false"
         android:key="force_backlight_off"

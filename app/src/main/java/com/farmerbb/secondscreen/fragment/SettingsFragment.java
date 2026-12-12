@@ -136,6 +136,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putString(ForkFeatures.KEY_BLACK_MODE, prefMain.getString(ForkFeatures.KEY_BLACK_MODE, "clock"));
         editor.putString(ForkFeatures.KEY_AUDIO_OUTPUT, prefMain.getString(ForkFeatures.KEY_AUDIO_OUTPUT, "auto"));
         editor.putString(ForkFeatures.KEY_DISPLAY_TARGET, prefMain.getString(ForkFeatures.KEY_DISPLAY_TARGET, "auto"));
+        editor.putString(ForkFeatures.KEY_OVERSCAN_EXPAND, prefMain.getString(ForkFeatures.KEY_OVERSCAN_EXPAND, "0"));
         String imeTarget = prefMain.getString(ForkFeatures.KEY_IME_TARGET, null);
         if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
         String launcherTarget = prefMain.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
