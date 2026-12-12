@@ -270,4 +270,28 @@
     <string name="fork_ime_switch_failed">キーボードの切り替えに失敗しました</string>
     <string name="fork_launcher_switch_failed">ランチャーの切り替えに失敗しました</string>
 
+    <string name="fork_audio_output_title">優先するオーディオ出力先</string>
+    <string-array name="fork_audio_output_entries">
+        <item>自動</item>
+        <item>Bluetooth</item>
+        <item>本体スピーカー</item>
+        <item>USB</item>
+    </string-array>
+    <string-array name="fork_audio_output_values">
+        <item>auto</item>
+        <item>bluetooth</item>
+        <item>speaker</item>
+        <item>usb</item>
+    </string-array>
+    <string name="fork_display_target_title">画面出力先</string>
+    <string-array name="fork_display_target_entries">
+        <item>自動</item>
+        <item>本体ディスプレイ</item>
+        <item>外部ディスプレイ</item>
+    </string-array>
+    <string-array name="fork_display_target_values">
+        <item>auto</item>
+        <item>builtin</item>
+        <item>external</item>
+    </string-array>
 </resources>

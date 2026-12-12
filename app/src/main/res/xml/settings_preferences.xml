@@ -93,6 +93,22 @@
         android:summary="%s"
         android:title="@string/fork_black_mode_title" />
 
+    <ListPreference
+        android:defaultValue="auto"
+        android:entries="@array/fork_audio_output_entries"
+        android:entryValues="@array/fork_audio_output_values"
+        android:key="fork_audio_output"
+        android:summary="%s"
+        android:title="@string/fork_audio_output_title" />
+
+    <ListPreference
+        android:defaultValue="auto"
+        android:entries="@array/fork_display_target_entries"
+        android:entryValues="@array/fork_display_target_values"
+        android:key="fork_display_target"
+        android:summary="%s"
+        android:title="@string/fork_display_target_title" />
+
     <CheckBoxPreference
         android:defaultValue="false"
         android:key="force_backlight_off"

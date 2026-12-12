@@ -69,6 +69,8 @@ public final class ForkFeatures {
     public static final String KEY_BLACK_MODE = "fork_black_mode";           // clock|panel
     public static final String KEY_BLACK_ACTIVE = "fork_black_active";       // boolean
     public static final String KEY_BLACK_DOZE_SAVED = "fork_black_doze_saved"; // k=v;k=v
+    public static final String KEY_AUDIO_OUTPUT = "fork_audio_output";       // auto|bluetooth|speaker|usb
+    public static final String KEY_DISPLAY_TARGET = "fork_display_target";   // auto|builtin|external
 
     private ForkFeatures() {}
 
@@ -206,6 +208,7 @@ public final class ForkFeatures {
                 switchIme(appContext, true);
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, true);
+            applyAudioOutput(appContext);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
                 if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
                     setBlackMode(appContext, true, false);
@@ -227,6 +230,71 @@ public final class ForkFeatures {
                 switchIme(appContext, false);
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, false);
+        });
+    }
+
+    // ------------------------------------------------------- audio output
+
+    // Preferred audio output (Bluetooth / built-in speaker / USB), applied on
+    // display connect and when the setting changes. Uses the hidden
+    // AudioManager.setPreferredDeviceForStrategy for the media strategy;
+    // that is a system API, so it may be refused without privilege — the
+    // result is toasted either way instead of failing silently.
+    public static void applyAudioOutput(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> {
+            String pref = U.getPrefMain(appContext).getString(KEY_AUDIO_OUTPUT, "auto");
+            if ("auto".equals(pref)) return;
+            int[] types;
+            switch (pref) {
+                case "bluetooth":
+                    types = new int[]{8, 26, 7};   // A2DP, BLE headset, SCO
+                    break;
+                case "usb":
+                    types = new int[]{11, 22, 12}; // USB device/headset/accessory
+                    break;
+                default:
+                    types = new int[]{2};          // built-in speaker
+                    break;
+            }
+            try {
+                android.media.AudioManager am = (android.media.AudioManager)
+                        appContext.getSystemService(Context.AUDIO_SERVICE);
+                android.media.AudioDeviceInfo target = null;
+                for (int type : types) {
+                    for (android.media.AudioDeviceInfo d
+                            : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                        if (d.getType() == type) { target = d; break; }
+                    }
+                    if (target != null) break;
+                }
+                if (target == null) {
+                    toastText(appContext, "オーディオ出力先が見つかりません: " + pref);
+                    return;
+                }
+                // Media strategy via hidden API reflection.
+                Class<?> strategyClass = Class.forName("android.media.AudioProductStrategy");
+                Object strategy = null;
+                java.lang.reflect.Method getStrategies = android.media.AudioManager.class
+                        .getMethod("getAudioProductStrategies");
+                for (Object st : (java.util.List<?>) getStrategies.invoke(am)) {
+                    java.lang.reflect.Method getAttrs = strategyClass
+                            .getMethod("getAudioAttributesForLegacyStreamType", int.class);
+                    Object attrs = getAttrs.invoke(st, android.media.AudioManager.STREAM_MUSIC);
+                    if (attrs != null) { strategy = st; break; }
+                }
+                if (strategy == null) throw new IllegalStateException("no media strategy");
+                java.lang.reflect.Method setPreferred = android.media.AudioManager.class
+                        .getMethod("setPreferredDeviceForStrategy",
+                                strategyClass, android.media.AudioDeviceInfo.class);
+                Object ok = setPreferred.invoke(am, strategy, target);
+                toastText(appContext, Boolean.TRUE.equals(ok)
+                        ? "オーディオ出力先: " + target.getProductName()
+                        : "オーディオ出力先の変更が拒否されました");
+            } catch (Throwable t) {
+                Log.w(TAG, "applyAudioOutput failed", t);
+                toastText(appContext, "オーディオ出力先の変更に失敗: " + t.getClass().getSimpleName());
+            }
         });
     }
 
