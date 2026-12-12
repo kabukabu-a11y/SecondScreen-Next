@@ -29,3 +29,12 @@ jobs:
         with:
           name: SecondScreen-kabu-unsigned
           path: app/build/outputs/apk/paid/release/*.apk
+      # Keep the unsigned APK on the ci-artifacts branch for offline signing.
+      - name: Publish unsigned APK to ci-artifacts branch
+        run: |
+          mkdir /tmp/out && cp app/build/outputs/apk/paid/release/*.apk /tmp/out/
+          cd /tmp/out
+          git init -q -b ci-artifacts
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "unsigned build ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ci-artifacts
