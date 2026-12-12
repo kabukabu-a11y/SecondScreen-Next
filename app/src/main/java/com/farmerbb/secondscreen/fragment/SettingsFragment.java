@@ -354,6 +354,9 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
         editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefNew.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
         editor.putString(ForkFeatures.KEY_BLACK_MODE, prefNew.getString(ForkFeatures.KEY_BLACK_MODE, "clock"));
+        editor.putString(ForkFeatures.KEY_AUDIO_OUTPUT, prefNew.getString(ForkFeatures.KEY_AUDIO_OUTPUT, "auto"));
+        editor.putString(ForkFeatures.KEY_DISPLAY_TARGET, prefNew.getString(ForkFeatures.KEY_DISPLAY_TARGET, "auto"));
+        editor.putString(ForkFeatures.KEY_OVERSCAN_EXPAND, prefNew.getString(ForkFeatures.KEY_OVERSCAN_EXPAND, "0"));
         String imeTarget = prefNew.getString(ForkFeatures.KEY_IME_TARGET, null);
         if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
         String launcherTarget = prefNew.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
@@ -373,6 +376,9 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_SWITCH);
         prefNewEditor.remove(ForkFeatures.KEY_BLACK_AUTO);
         prefNewEditor.remove(ForkFeatures.KEY_BLACK_MODE);
+        prefNewEditor.remove(ForkFeatures.KEY_AUDIO_OUTPUT);
+        prefNewEditor.remove(ForkFeatures.KEY_DISPLAY_TARGET);
+        prefNewEditor.remove(ForkFeatures.KEY_OVERSCAN_EXPAND);
         prefNewEditor.remove(ForkFeatures.KEY_IME_TARGET);
         prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_TARGET);
         prefNewEditor.apply();
