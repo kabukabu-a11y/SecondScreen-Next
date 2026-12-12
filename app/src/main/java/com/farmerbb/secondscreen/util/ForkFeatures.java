@@ -236,22 +236,64 @@ public final class ForkFeatures {
         });
     }
 
-    // Negative overscan to fill pillarbox bands when mirroring 16:9 on a
-    // taller panel. Applied on connect, reset on disconnect.
+    // Band fix: hide the status bar while an external display is connected.
+    //
+    // kabu.8-10 used `wm overscan` and `settings put global policy_control`,
+    // both of which were removed in Android 11, so they could never work on
+    // Android 17. This version uses root-only fabricated runtime overlays
+    // (`cmd overlay fabricate`, Android 12+) to set the framework status bar
+    // heights to 0dp, plus AOSP's "hide display cutout" overlay so the camera
+    // cutout does not keep the bar tall. Nothing is installed; disconnecting
+    // disables the overlays again. Results are toasted so failures are visible.
+    private static final String[] SB_HEIGHT_RES = {
+            "status_bar_height",
+            "status_bar_height_default",
+            "status_bar_height_portrait",
+            "status_bar_height_landscape",
+    };
+    private static final String SB_OVERLAY_PREFIX = "SsnHideStatusBar_";
+    private static final String NO_CUTOUT_OVERLAY =
+            "com.android.internal.display.cutout.emulation.noCutout";
+    private static final String KEY_NO_CUTOUT_WAS_ON = "fork_no_cutout_was_on";
+
     public static void applyOverscanExpand(final Context context, boolean connected) {
-        int px = 0;
-        try {
-            px = Integer.parseInt(U.getPrefMain(context)
-                    .getString(KEY_OVERSCAN_EXPAND, "0"));
-        } catch (Exception ignored) {}
-        if (px <= 0) return;
-        // Negative overscan made the profile turn itself off on connect, and
-        // the band only appears in non-fullscreen apps, so it is the status
-        // bar inset. Hide the status bar while connected instead.
-        if (connected)
-            runShell("wm overscan 0," + (-px) + ",0,0");
-        else
-            runShell("wm overscan reset");
+        String pref = U.getPrefMain(context).getString(KEY_OVERSCAN_EXPAND, "0");
+        int value = 0;
+        try { value = Integer.parseInt(pref); } catch (Exception ignored) {}
+        if (value <= 0) return;
+
+        SharedPreferences prefMain = U.getPrefMain(context);
+        if (connected) {
+            int ok = 0;
+            StringBuilder errors = new StringBuilder();
+            for (String res : SB_HEIGHT_RES) {
+                String name = SB_OVERLAY_PREFIX + res;
+                // 0x05 = TYPE_DIMENSION, 0x00000001 = 0 in dp (complex unit DIP)
+                ShellResult r = runRoot("cmd overlay fabricate --target android --name " + name
+                        + " android:dimen/" + res + " 0x05 0x00000001"
+                        + " && cmd overlay enable --user 0 com.android.shell:" + name);
+                if (r.ok()) ok++;
+                else errors.append(res).append(": ").append(r.output).append('\n');
+            }
+            ShellResult list = runRoot("cmd overlay list --user 0 android");
+            boolean cutoutWasOn = list.output.contains("[x] " + NO_CUTOUT_OVERLAY);
+            prefMain.edit().putBoolean(KEY_NO_CUTOUT_WAS_ON, cutoutWasOn).apply();
+            boolean cutoutOk = cutoutWasOn || runRoot("cmd overlay enable --user 0 "
+                    + NO_CUTOUT_OVERLAY).ok();
+            if (errors.length() > 0) Log.w(TAG, "status bar overlay errors:\n" + errors);
+            toastText(context, "ステータスバー非表示: 高さ " + ok + "/" + SB_HEIGHT_RES.length
+                    + "、ノッチ非表示 " + (cutoutOk ? "OK" : "失敗")
+                    + (ok == 0 ? "（root を確認）" : ""));
+        } else {
+            StringBuilder cmd = new StringBuilder();
+            for (String res : SB_HEIGHT_RES)
+                cmd.append("cmd overlay disable --user 0 com.android.shell:")
+                        .append(SB_OVERLAY_PREFIX).append(res).append("; ");
+            if (!prefMain.getBoolean(KEY_NO_CUTOUT_WAS_ON, false))
+                cmd.append("cmd overlay disable --user 0 ").append(NO_CUTOUT_OVERLAY).append("; ");
+            runRoot(cmd.toString());
+            prefMain.edit().remove(KEY_NO_CUTOUT_WAS_ON).apply();
+        }
     }
 
     // ------------------------------------------------------- audio output
