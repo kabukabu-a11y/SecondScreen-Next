@@ -245,10 +245,13 @@ public final class ForkFeatures {
                     .getString(KEY_OVERSCAN_EXPAND, "0"));
         } catch (Exception ignored) {}
         if (px <= 0) return;
+        // Negative overscan made the profile turn itself off on connect, and
+        // the band only appears in non-fullscreen apps, so it is the status
+        // bar inset. Hide the status bar while connected instead.
         if (connected)
-            runShell("wm overscan " + (-px) + ",0," + (-px) + ",0");
+            runShell("settings put global policy_control immersive.status=*");
         else
-            runShell("wm overscan reset");
+            runShell("settings put global policy_control null");
     }
 
     // ------------------------------------------------------- audio output
