@@ -65,9 +65,18 @@ public final class BlackClockActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(Color.BLACK));
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            getWindow().setDecorFitsSystemWindows(false);
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.screenBrightness = 0.01f;
+        if (android.os.Build.VERSION.SDK_INT >= 28)
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         getWindow().setAttributes(params);
         hideSystemUi();
 
@@ -104,7 +113,9 @@ public final class BlackClockActivity extends Activity {
         clockLayout.addView(hint);
 
         root.addView(clockLayout);
-        setContentView(root);
+        setContentView(root, new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT));
 
         gestureDetector = new GestureDetector(this,
                 new GestureDetector.SimpleOnGestureListener() {
