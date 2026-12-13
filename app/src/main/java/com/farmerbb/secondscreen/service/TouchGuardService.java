@@ -60,6 +60,13 @@ public final class TouchGuardService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (overlay != null)
             return START_STICKY;
+        // A sticky restart after the process was killed must not bring the
+        // touch-absorbing overlay back once black mode is already off:
+        // the panel would be lit but the phone could not be touched.
+        if (!ForkFeatures.isBlackModeActive(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && !Settings.canDrawOverlays(this)) {
             Log.w(ForkFeatures.TAG, "touch guard: overlay permission not granted");

@@ -181,7 +181,6 @@ public final class BlackClockActivity extends Activity {
 
     private void setClockVisible(boolean visible) {
         handler.removeCallbacks(hideClock);
-        handler.removeCallbacks(pixelShift);
         if (visible) {
             String date = DateFormat.getDateInstance(DateFormat.FULL,
                     Locale.getDefault()).format(new Date());
@@ -212,6 +211,7 @@ public final class BlackClockActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(hideClock);
+        handler.removeCallbacks(pixelShift);
         try {
             unregisterReceiver(finishReceiver);
         } catch (IllegalArgumentException ignored) {}

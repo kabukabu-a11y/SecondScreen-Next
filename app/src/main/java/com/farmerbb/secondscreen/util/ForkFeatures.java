@@ -185,7 +185,11 @@ public final class ForkFeatures {
         synchronized (err) { stderr = err.toString().trim(); }
         if (!stderr.isEmpty()) {
             Log.w(TAG, "stderr (" + via + "): " + stderr);
-            stdout = stdout.isEmpty() ? stderr : stdout + "\n" + stderr;
+            // Only surface stderr in the output on failure: callers parse
+            // stdout of successful commands as values (settings get, cat),
+            // and a warning line there would be saved and written back.
+            if (exit != 0)
+                stdout = stdout.isEmpty() ? stderr : stdout + "\n" + stderr;
         }
         return new ShellResult(exit, stdout, via);
     }
@@ -774,7 +778,7 @@ public final class ForkFeatures {
                 if (prefMain.getBoolean(KEY_TOUCH_GUARD, false))
                     startTouchGuard(context);
             } else {
-                cancelBlackFailsafe();
+                cancelBlackFailsafe(context);
                 stopTouchGuard(context);
             }
             Log.i(TAG, "black mode " + (on ? "ON" : "OFF"));
@@ -858,8 +862,10 @@ public final class ForkFeatures {
         if (!isBlackModeActive(appContext))
             return;
         DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
-        Display[] displays = dm != null ? dm.getDisplays() : new Display[0];
-        if (displays.length <= 1)
+        // Count real external displays only; a screen recording or cast
+        // virtual display must not keep the panel dark.
+        if (com.farmerbb.secondscreen.service.DisplayConnectionService
+                .countExternalDisplays(dm) == 0)
             runAsync(() -> setBlackMode(appContext, false, false));
     }
 
@@ -968,11 +974,18 @@ public final class ForkFeatures {
 
     // --------------------------------------------- kabu.13: black failsafe
 
-    private static final Handler FAILSAFE_HANDLER = new Handler(Looper.getMainLooper());
-    private static Runnable failsafeRunnable;
+    // AlarmManager instead of an in-process Handler: the failsafe exists for
+    // the case where something goes wrong, and a killed process would lose a
+    // Handler callback and leave the panel dark with no timer.
+    private static PendingIntent failsafeIntent(Context context, int flags) {
+        Intent intent = new Intent(context, BlackModeService.class);
+        intent.setAction(BlackModeService.ACTION_OFF);
+        return PendingIntent.getService(context, 0xB1AC, intent,
+                flags | PendingIntent.FLAG_IMMUTABLE);
+    }
 
     private static void scheduleBlackFailsafe(final Context context) {
-        cancelBlackFailsafe();
+        cancelBlackFailsafe(context);
         int hours = 0;
         try {
             hours = Integer.parseInt(U.getPrefMain(context)
@@ -980,20 +993,30 @@ public final class ForkFeatures {
         } catch (Exception ignored) {}
         if (hours <= 0)
             return;
-        final Context appContext = context.getApplicationContext();
-        failsafeRunnable = () -> {
-            Log.w(TAG, "black mode failsafe timer fired, restoring panel");
-            runAsync(() -> setBlackMode(appContext, false, true));
-        };
-        FAILSAFE_HANDLER.postDelayed(failsafeRunnable, hours * 3600_000L);
+        android.app.AlarmManager am = (android.app.AlarmManager)
+                context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null)
+            return;
+        long at = android.os.SystemClock.elapsedRealtime() + hours * 3600_000L;
+        PendingIntent pi = failsafeIntent(context, PendingIntent.FLAG_UPDATE_CURRENT);
+        // allow-while-idle also puts the app on the temporary allowlist so
+        // the service start is permitted from the background.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+            am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        else
+            am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
         Log.i(TAG, "black mode failsafe scheduled in " + hours + "h");
     }
 
-    private static void cancelBlackFailsafe() {
-        if (failsafeRunnable != null) {
-            FAILSAFE_HANDLER.removeCallbacks(failsafeRunnable);
-            failsafeRunnable = null;
-        }
+    private static void cancelBlackFailsafe(Context context) {
+        PendingIntent pi = failsafeIntent(context, PendingIntent.FLAG_NO_CREATE);
+        if (pi == null)
+            return;
+        android.app.AlarmManager am = (android.app.AlarmManager)
+                context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null)
+            am.cancel(pi);
+        pi.cancel();
     }
 
     // ------------------------------------------- kabu.13: input optimization
@@ -1053,10 +1076,11 @@ public final class ForkFeatures {
     // nodes are touched; original values are saved and restored. Any failure
     // is logged/toasted and never crashes.
     private static final String[][] CHARGE_NODES = {
-            {"/sys/class/power_supply/battery/charge_control_limit", "80"},
+            // charge_control_limit is NOT a percentage: on Qualcomm and most
+            // kernels it is a thermal charge-current step (0..charge_control_limit_max),
+            // so writing 80 there either fails or throttles/stops charging.
             {"/sys/class/power_supply/battery/charge_control_end_threshold", "80"},
             {"/sys/class/power_supply/battery/charge_limit", "80"},
-            {"/sys/class/power_supply/main/charge_control_limit", "80"},
     };
 
     private static void applyChargeLimit(Context context, boolean connected) {

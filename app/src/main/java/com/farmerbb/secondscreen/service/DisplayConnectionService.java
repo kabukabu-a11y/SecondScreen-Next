@@ -47,6 +47,10 @@ import com.farmerbb.secondscreen.util.U;
 // set to load the currently active profile, or it will launch the TurnOffActivity otherwise.
 public final class DisplayConnectionService extends Service implements ServiceInterface {
 
+    // IDs of real external displays seen as connected. Removing a virtual
+    // display (screen recording, cast) must not run the disconnect hooks.
+    private final java.util.Set<Integer> externalIds = new java.util.HashSet<>();
+
     DisplayManager.DisplayListener listener = new DisplayManager.DisplayListener() {
         @Override
         public void onDisplayAdded(int displayId) {
@@ -59,6 +63,8 @@ public final class DisplayConnectionService extends Service implements ServiceIn
                 // (screen recording, cast, wireless debugging) and extra
                 // monitors must not break detection, so judge by the added
                 // display itself instead of array positions.
+                if(isExternalDisplay(added))
+                    externalIds.add(displayId);
                 if(isExternalDisplay(added) && countExternalDisplays(dm) == 1) {
                     // Fork: keyboard/launcher/black-mode hooks on connect
                     ForkFeatures.onDisplayConnected(DisplayConnectionService.this, displayId);
@@ -96,7 +102,8 @@ public final class DisplayConnectionService extends Service implements ServiceIn
             try {
                 // The removed display is already gone from getDisplays();
                 // "no external display remains" is the disconnect condition.
-                boolean noExternalLeft = countExternalDisplays(dm) == 0;
+                boolean wasExternal = externalIds.remove(displayId);
+                boolean noExternalLeft = wasExternal && countExternalDisplays(dm) == 0;
                 if(noExternalLeft) {
                     // Fork: restore keyboard/launcher/panel on disconnect
                     ForkFeatures.onDisplayDisconnected(DisplayConnectionService.this);
@@ -134,7 +141,7 @@ public final class DisplayConnectionService extends Service implements ServiceIn
     // A real external display: not the built-in one, and not a virtual
     // display (recording/cast/wireless debugging). Presentation-category
     // displays always count.
-    static boolean isExternalDisplay(Display display) {
+    public static boolean isExternalDisplay(Display display) {
         if(display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY)
             return false;
         if(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
@@ -155,7 +162,7 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         }
     }
 
-    static int countExternalDisplays(DisplayManager dm) {
+    public static int countExternalDisplays(DisplayManager dm) {
         if(dm == null)
             return 0;
         int count = 0;
@@ -181,6 +188,9 @@ public final class DisplayConnectionService extends Service implements ServiceIn
     @Override
     public void onCreate() {
         DisplayManager manager = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        for(Display display : manager.getDisplays())
+            if(isExternalDisplay(display))
+                externalIds.add(display.getDisplayId());
         manager.registerDisplayListener(listener, null);
     }
 
