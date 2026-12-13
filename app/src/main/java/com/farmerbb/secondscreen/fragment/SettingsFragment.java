@@ -141,6 +141,12 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
         String launcherTarget = prefMain.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
         if(launcherTarget != null) editor.putString(ForkFeatures.KEY_LAUNCHER_TARGET, launcherTarget);
+        editor.putBoolean(ForkFeatures.KEY_TOUCH_GUARD, prefMain.getBoolean(ForkFeatures.KEY_TOUCH_GUARD, false));
+        editor.putString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, prefMain.getString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, "0"));
+        editor.putBoolean(ForkFeatures.KEY_INPUT_OPT, prefMain.getBoolean(ForkFeatures.KEY_INPUT_OPT, false));
+        editor.putString(ForkFeatures.KEY_POINTER_SPEED, prefMain.getString(ForkFeatures.KEY_POINTER_SPEED, "0"));
+        editor.putBoolean(ForkFeatures.KEY_CHARGE_LIMIT, prefMain.getBoolean(ForkFeatures.KEY_CHARGE_LIMIT, false));
+        editor.putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, prefMain.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, ""));
         editor.apply();
 
         if(addPrefs) {
@@ -156,6 +162,8 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("fork_launcher_select").setOnPreferenceClickListener(this);
             findPreference("fork_ime_switch").setOnPreferenceClickListener(this);
             findPreference("fork_launcher_switch").setOnPreferenceClickListener(this);
+            findPreference("fork_display_profile_assign").setOnPreferenceClickListener(this);
+            findPreference("fork_autolaunch_select").setOnPreferenceClickListener(this);
             ((ListPreference) findPreference("fork_audio_output"))
                     .setOnPreferenceChangeListener((preference, newValue) -> {
                         U.getPrefMain(getActivity()).edit()
@@ -239,6 +247,23 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         }
         findPreference("fork_launcher_select").setSummary(launcherSummary);
 
+        String autolaunchPkg = prefNew.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, "");
+        String autolaunchSummary = getString(R.string.fork_none);
+        if(autolaunchPkg != null && !autolaunchPkg.isEmpty()) {
+            try {
+                autolaunchSummary = pm.getApplicationLabel(
+                        pm.getApplicationInfo(autolaunchPkg, 0)).toString();
+            } catch (PackageManager.NameNotFoundException e) {
+                autolaunchSummary = autolaunchPkg;
+            }
+        }
+        findPreference("fork_autolaunch_select").setSummary(autolaunchSummary);
+
+        SharedPreferences prefMain = U.getPrefMain(getActivity());
+        String lastDisplay = prefMain.getString(ForkFeatures.KEY_LAST_DISPLAY_NAME, null);
+        if(lastDisplay != null)
+            findPreference("fork_display_profile_assign").setSummary(lastDisplay);
+
         Preference blackAuto = findPreference("fork_black_auto");
         if(!ForkFeatures.blackModeSupported()) {
             blackAuto.setEnabled(false);
@@ -277,6 +302,60 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                             info.activityInfo.packageName, info.activityInfo.name).flattenToString();
                     U.getPrefNew(getActivity()).edit()
                             .putString(ForkFeatures.KEY_LAUNCHER_TARGET, component)
+                            .apply();
+                    updateForkSummaries();
+                })
+                .show();
+    }
+
+    private void showDisplayProfileDialog() {
+        SharedPreferences prefMain = U.getPrefMain(getActivity());
+        String displayKey = prefMain.getString(ForkFeatures.KEY_LAST_DISPLAY_KEY, null);
+        if(displayKey == null) {
+            U.showToast(getActivity(), R.string.fork_display_profile_none);
+            return;
+        }
+        String[][] profiles = U.listProfiles(getActivity());
+        if(profiles == null || profiles[0].length == 0) {
+            U.showToast(getActivity(), R.string.no_profiles_found);
+            return;
+        }
+        CharSequence[] labels = new CharSequence[profiles[1].length + 1];
+        labels[0] = getString(R.string.fork_none);
+        System.arraycopy(profiles[1], 0, labels, 1, profiles[1].length);
+        new AlertDialog.Builder(getActivity())
+                .setTitle(prefMain.getString(ForkFeatures.KEY_LAST_DISPLAY_NAME, displayKey))
+                .setItems(labels, (dialog, which) -> {
+                    SharedPreferences.Editor editor = U.getPrefMain(getActivity()).edit();
+                    if(which == 0)
+                        editor.remove(ForkFeatures.KEY_DISPLAY_PROFILE_PREFIX + displayKey);
+                    else
+                        editor.putString(ForkFeatures.KEY_DISPLAY_PROFILE_PREFIX + displayKey,
+                                profiles[0][which - 1]);
+                    editor.apply();
+                })
+                .show();
+    }
+
+    private void showAutolaunchSelectDialog() {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        final List<ResolveInfo> list = getActivity().getPackageManager()
+                .queryIntentActivities(intent, 0);
+        java.util.Collections.sort(list, (a, b) -> a.loadLabel(getActivity().getPackageManager())
+                .toString().compareToIgnoreCase(
+                        b.loadLabel(getActivity().getPackageManager()).toString()));
+        PackageManager pm = getActivity().getPackageManager();
+        CharSequence[] labels = new CharSequence[list.size() + 1];
+        labels[0] = getString(R.string.fork_none);
+        for(int i = 0; i < list.size(); i++)
+            labels[i + 1] = list.get(i).loadLabel(pm);
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.fork_autolaunch_title)
+                .setItems(labels, (dialog, which) -> {
+                    U.getPrefNew(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_AUTOLAUNCH_PKG,
+                                    which == 0 ? "" : list.get(which - 1).activityInfo.packageName)
                             .apply();
                     updateForkSummaries();
                 })
@@ -361,6 +440,12 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
         String launcherTarget = prefNew.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
         if(launcherTarget != null) editor.putString(ForkFeatures.KEY_LAUNCHER_TARGET, launcherTarget);
+        editor.putBoolean(ForkFeatures.KEY_TOUCH_GUARD, prefNew.getBoolean(ForkFeatures.KEY_TOUCH_GUARD, false));
+        editor.putString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, prefNew.getString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, "0"));
+        editor.putBoolean(ForkFeatures.KEY_INPUT_OPT, prefNew.getBoolean(ForkFeatures.KEY_INPUT_OPT, false));
+        editor.putString(ForkFeatures.KEY_POINTER_SPEED, prefNew.getString(ForkFeatures.KEY_POINTER_SPEED, "0"));
+        editor.putBoolean(ForkFeatures.KEY_CHARGE_LIMIT, prefNew.getBoolean(ForkFeatures.KEY_CHARGE_LIMIT, false));
+        editor.putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, prefNew.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, ""));
         editor.apply();
 
         // Cleanup
@@ -381,6 +466,12 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         prefNewEditor.remove(ForkFeatures.KEY_OVERSCAN_EXPAND);
         prefNewEditor.remove(ForkFeatures.KEY_IME_TARGET);
         prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_TARGET);
+        prefNewEditor.remove(ForkFeatures.KEY_TOUCH_GUARD);
+        prefNewEditor.remove(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS);
+        prefNewEditor.remove(ForkFeatures.KEY_INPUT_OPT);
+        prefNewEditor.remove(ForkFeatures.KEY_POINTER_SPEED);
+        prefNewEditor.remove(ForkFeatures.KEY_CHARGE_LIMIT);
+        prefNewEditor.remove(ForkFeatures.KEY_AUTOLAUNCH_PKG);
         prefNewEditor.apply();
     }
 
@@ -431,6 +522,12 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                 break;
             case "fork_launcher_select":
                 showLauncherSelectDialog();
+                break;
+            case "fork_display_profile_assign":
+                showDisplayProfileDialog();
+                break;
+            case "fork_autolaunch_select":
+                showAutolaunchSelectDialog();
                 break;
             case "fork_ime_switch":
             case "fork_launcher_switch":

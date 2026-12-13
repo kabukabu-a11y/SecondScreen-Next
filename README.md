@@ -19,6 +19,7 @@ SecondScreen is an application designed for power users that frequently connect 
 * Automatic keyboard (IME) switching while a display is connected, restored on disconnect (via Shizuku when available, root otherwise)
 * Automatic default-launcher switching while a display is connected, restored on disconnect (via Shizuku when available, root otherwise)
 * "Black screen" mode: powers off the built-in panel through `/sys/class/backlight/*/bl_power` (root required) while mirroring continues. Toggle from the notification action or the Quick Settings tile; optionally enabled automatically on connect and always restored on disconnect.
+* Per-display profile assignment, auto-launch an app on the external display, touch guard + failsafe timer for black panel mode, input optimization (hide virtual keyboard with hardware keyboard, pointer speed), and an optional 80% charge limit while connected (root, device-dependent)
 
 ## Features
 
@@ -86,6 +87,7 @@ SecondScreenは、Android端末を外部ディスプレイによく接続する�
 * キーボード（IME）自動切替：接続中だけ指定のキーボードに切り替え、切断で復元（Shizuku優先、無ければroot）
 * ランチャー自動切替：接続中だけ指定のランチャーに切り替え、切断で復元（Shizuku優先、無ければroot）
 * 真っ黒モード：`/sys/class/backlight/*/bl_power` 経由で本体パネルを完全消灯（root必須）。ミラー出力はそのまま継続。通知アクション／クイック設定タイルから切替、接続時自動ONも可能、切断で必ず復帰
+* ディスプレイごとのプロファイル割り当て、外部ディスプレイへのアプリ自動起動、真っ黒パネル時のタッチガード＋フェイルセーフタイマー、入力最適化（物理キーボード時の仮想キーボード非表示・ポインター速度）、接続中の充電上限80%（root・端末依存）
 
 ## 機能
 

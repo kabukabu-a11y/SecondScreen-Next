@@ -398,6 +398,9 @@
             android:name="com.farmerbb.secondscreen.service.BlackModeService"
             android:exported="false" />
         <service
+            android:name="com.farmerbb.secondscreen.service.TouchGuardService"
+            android:exported="false" />
+        <service
             android:name="com.farmerbb.secondscreen.service.BlackTileService"
             android:exported="true"
             android:icon="@drawable/ic_action_dock"

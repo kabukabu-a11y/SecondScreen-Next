@@ -305,4 +305,31 @@
     <string-array name="fork_overscan_expand_values">
         <item>0</item><item>1</item>
     </string-array>
+
+    <string name="fork_black_clock_hint">Swipe up to go back</string>
+    <string name="fork_display_profile_title">Profile for last connected display</string>
+    <string name="fork_display_profile_summary">Assign a profile to the most recently connected display; it is loaded automatically for that display</string>
+    <string name="fork_display_profile_none">No display connected yet</string>
+    <string name="fork_none">None</string>
+    <string name="fork_touch_guard_title">Touch guard in black panel mode</string>
+    <string name="fork_touch_guard_summary">Absorb touches on the built-in panel while it is powered down (overlay permission required). Hold three fingers for 2 seconds to unlock</string>
+    <string name="fork_black_failsafe_title">Black screen failsafe timer</string>
+    <string-array name="fork_black_failsafe_entries">
+        <item>Off</item><item>1 hour</item><item>2 hours</item><item>4 hours</item><item>8 hours</item>
+    </string-array>
+    <string-array name="fork_black_failsafe_values">
+        <item>0</item><item>1</item><item>2</item><item>4</item><item>8</item>
+    </string-array>
+    <string name="fork_input_opt_title">Optimize input while connected</string>
+    <string name="fork_input_opt_summary">Hide the virtual keyboard when a hardware keyboard is present and apply the pointer speed below (Shizuku or root); restored on disconnect</string>
+    <string name="fork_pointer_speed_title">Pointer speed while connected</string>
+    <string-array name="fork_pointer_speed_entries">
+        <item>-3</item><item>-2</item><item>-1</item><item>0 (default)</item><item>1</item><item>2</item><item>3</item>
+    </string-array>
+    <string-array name="fork_pointer_speed_values">
+        <item>-3</item><item>-2</item><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item>
+    </string-array>
+    <string name="fork_charge_limit_title">Charge limit while connected (root)</string>
+    <string name="fork_charge_limit_summary">Limit charging to 80% while a display is connected, if the device exposes a charge-control node; restored on disconnect</string>
+    <string name="fork_autolaunch_title">Auto-launch app on external display</string>
 </resources>

@@ -301,4 +301,31 @@
     <string-array name="fork_overscan_expand_values">
         <item>0</item><item>1</item>
     </string-array>
+
+    <string name="fork_black_clock_hint">上にスワイプで戻る</string>
+    <string name="fork_display_profile_title">最後に接続したディスプレイのプロファイル</string>
+    <string name="fork_display_profile_summary">最後に接続したディスプレイにプロファイルを割り当て、そのディスプレイでは自動で読み込む</string>
+    <string name="fork_display_profile_none">まだディスプレイが接続されていません</string>
+    <string name="fork_none">なし</string>
+    <string name="fork_touch_guard_title">真っ黒パネル時のタッチガード</string>
+    <string name="fork_touch_guard_summary">パネル消灯中、本体画面のタッチを吸収する（オーバーレイ権限が必要）。解除は3本指で2秒長押し</string>
+    <string name="fork_black_failsafe_title">真っ黒画面フェイルセーフタイマー</string>
+    <string-array name="fork_black_failsafe_entries">
+        <item>オフ</item><item>1時間</item><item>2時間</item><item>4時間</item><item>8時間</item>
+    </string-array>
+    <string-array name="fork_black_failsafe_values">
+        <item>0</item><item>1</item><item>2</item><item>4</item><item>8</item>
+    </string-array>
+    <string name="fork_input_opt_title">接続中に入力を最適化</string>
+    <string name="fork_input_opt_summary">物理キーボード接続時に仮想キーボードを隠し、下のポインター速度を適用する（Shizuku または root）。切断時に復元</string>
+    <string name="fork_pointer_speed_title">接続中のポインター速度</string>
+    <string-array name="fork_pointer_speed_entries">
+        <item>-3</item><item>-2</item><item>-1</item><item>0（標準）</item><item>1</item><item>2</item><item>3</item>
+    </string-array>
+    <string-array name="fork_pointer_speed_values">
+        <item>-3</item><item>-2</item><item>-1</item><item>0</item><item>1</item><item>2</item><item>3</item>
+    </string-array>
+    <string name="fork_charge_limit_title">接続中の充電上限（root）</string>
+    <string name="fork_charge_limit_summary">充電制御ノードがある端末では、ディスプレイ接続中だけ充電を80%に制限する。切断時に復元</string>
+    <string name="fork_autolaunch_title">外部ディスプレイに自動起動するアプリ</string>
 </resources>

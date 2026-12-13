@@ -46,16 +46,38 @@ public final class TempBacklightOnService extends SecondScreenIntentService {
         if(!prefCurrent.getBoolean("not_active", true)
                 && prefCurrent.getBoolean("backlight_off", false)
                 && prefCurrent.getInt("backlight_value", -1) != -1) {
-            // Restore the saved values for backlight and auto-brightness
-            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, prefCurrent.getInt("backlight_value", -1));
-            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, prefCurrent.getInt("auto_brightness", Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL));
+            // Restore the saved values for backlight and auto-brightness.
+            // WRITE_SETTINGS is a special-access permission; without it
+            // putInt throws SecurityException, so check first and never crash.
+            try {
+                if(android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M
+                        || Settings.System.canWrite(this)) {
+                    Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, prefCurrent.getInt("backlight_value", -1));
+                    Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, prefCurrent.getInt("auto_brightness", Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL));
+                } else {
+                    android.util.Log.w("SecondScreenFork",
+                            "TempBacklightOnService: WRITE_SETTINGS not granted, skipping restore");
+                }
+            } catch (SecurityException e) {
+                android.util.Log.w("SecondScreenFork",
+                        "TempBacklightOnService: brightness restore refused", e);
+            }
 
             if(prefCurrent.getInt("backlight_value", -1) <= 10) {
                 // Manually update the sysfs value to guarantee that the backlight will restore
                 for(File backlightOff : U.backlightOff) {
-                    if(backlightOff.exists()) {
-                        U.runCommand(this, "echo " + prefCurrent.getInt("backlight_value", -1) + " > " + backlightOff.getAbsolutePath());
-                        break;
+                    // On Android 12+ SELinux usually hides these nodes from
+                    // the app process (exists() == false); the root/Shizuku
+                    // command below is the only path that can work, and a
+                    // failure there is harmless.
+                    try {
+                        if(backlightOff.exists()) {
+                            U.runCommand(this, "echo " + prefCurrent.getInt("backlight_value", -1) + " > " + backlightOff.getAbsolutePath());
+                            break;
+                        }
+                    } catch (Throwable t) {
+                        android.util.Log.w("SecondScreenFork",
+                                "TempBacklightOnService: sysfs restore failed", t);
                     }
                 }
             }

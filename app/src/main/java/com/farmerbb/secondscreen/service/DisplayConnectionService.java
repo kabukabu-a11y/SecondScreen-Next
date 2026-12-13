@@ -52,17 +52,21 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         public void onDisplayAdded(int displayId) {
             SharedPreferences prefCurrent = U.getPrefCurrent(DisplayConnectionService.this);
             DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
-            Display[] displays = dm.getDisplays();
+            Display added = dm != null ? dm.getDisplay(displayId) : null;
 
             try {
-                if(displays[displays.length - 2].getDisplayId() == Display.DEFAULT_DISPLAY) {
+                // Fire for the first real external display. Virtual displays
+                // (screen recording, cast, wireless debugging) and extra
+                // monitors must not break detection, so judge by the added
+                // display itself instead of array positions.
+                if(isExternalDisplay(added) && countExternalDisplays(dm) == 1) {
                     // Fork: keyboard/launcher/black-mode hooks on connect
-                    ForkFeatures.onDisplayConnected(DisplayConnectionService.this);
+                    ForkFeatures.onDisplayConnected(DisplayConnectionService.this, displayId);
 
                     if(prefCurrent.getBoolean("not_active", true)) {
                         SharedPreferences prefMain = U.getPrefMain(DisplayConnectionService.this);
                         String fullAutoProfile = prefMain.getBoolean(ForkFeatures.KEY_FULL_AUTO, false)
-                                ? ForkFeatures.resolveFullAutoProfile(DisplayConnectionService.this)
+                                ? ForkFeatures.resolveFullAutoProfile(DisplayConnectionService.this, displayId)
                                 : null;
                         if(fullAutoProfile != null) {
                             // Fork: fully automatic, load without confirmation
@@ -88,14 +92,16 @@ public final class DisplayConnectionService extends Service implements ServiceIn
 
             SharedPreferences prefCurrent = U.getPrefCurrent(DisplayConnectionService.this);
             DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
-            Display[] displays = dm.getDisplays();
 
             try {
-                if(displays[displays.length - 1].getDisplayId() == Display.DEFAULT_DISPLAY) {
+                // The removed display is already gone from getDisplays();
+                // "no external display remains" is the disconnect condition.
+                boolean noExternalLeft = countExternalDisplays(dm) == 0;
+                if(noExternalLeft) {
                     // Fork: restore keyboard/launcher/panel on disconnect
                     ForkFeatures.onDisplayDisconnected(DisplayConnectionService.this);
                 }
-                if(displays[displays.length - 1].getDisplayId() == Display.DEFAULT_DISPLAY
+                if(noExternalLeft
                         && !prefCurrent.getBoolean("not_active", true)) {
                     // Fork: fully automatic, turn off without confirmation
                     if(U.getPrefMain(DisplayConnectionService.this)
@@ -124,6 +130,40 @@ public final class DisplayConnectionService extends Service implements ServiceIn
             } catch (ArrayIndexOutOfBoundsException e) { /* Gracefully fail */ }
         }
     };
+
+    // A real external display: not the built-in one, and not a virtual
+    // display (recording/cast/wireless debugging). Presentation-category
+    // displays always count.
+    static boolean isExternalDisplay(Display display) {
+        if(display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY)
+            return false;
+        if(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            int flags = display.getFlags();
+            if((flags & Display.FLAG_PRESENTATION) != 0)
+                return true;
+            if((flags & Display.FLAG_PRIVATE) != 0)
+                return false;
+        }
+        // Display.TYPE_VIRTUAL = 5; physical types are INTERNAL=1, HDMI=2,
+        // WIFI=3, OVERLAY=4. getType() is not in the public SDK stubs on
+        // all versions, so read it reflectively and fail open.
+        try {
+            Object type = Display.class.getMethod("getType").invoke(display);
+            return !(type instanceof Integer) || (Integer) type != 5;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    static int countExternalDisplays(DisplayManager dm) {
+        if(dm == null)
+            return 0;
+        int count = 0;
+        for(Display display : dm.getDisplays())
+            if(isExternalDisplay(display))
+                count++;
+        return count;
+    }
 
     private final ServiceBinder binder = new ServiceBinder() {
         @Override
@@ -178,7 +218,8 @@ public final class DisplayConnectionService extends Service implements ServiceIn
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if(intent.getBooleanExtra("start_foreground", false))
+        // START_STICKY restarts deliver a null intent.
+        if(intent != null && intent.getBooleanExtra("start_foreground", false))
             startForeground();
 
         return START_STICKY;

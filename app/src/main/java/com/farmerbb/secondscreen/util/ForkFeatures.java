@@ -15,6 +15,7 @@
 
 package com.farmerbb.secondscreen.util;
 
+import android.app.ActivityOptions;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
@@ -45,6 +46,8 @@ import java.io.File;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import rikka.shizuku.Shizuku;
 
@@ -72,6 +75,18 @@ public final class ForkFeatures {
     public static final String KEY_AUDIO_OUTPUT = "fork_audio_output";       // auto|bluetooth|speaker|usb
     public static final String KEY_DISPLAY_TARGET = "fork_display_target";   // auto|builtin|external
     public static final String KEY_OVERSCAN_EXPAND = "fork_overscan_expand"; // px string, 0=off
+    // kabu.13 additions
+    public static final String KEY_DISPLAY_PROFILE_PREFIX = "fork_display_profile_"; // +displayKey -> profile filename
+    public static final String KEY_LAST_DISPLAY_KEY = "fork_last_display_key";
+    public static final String KEY_LAST_DISPLAY_NAME = "fork_last_display_name";
+    public static final String KEY_TOUCH_GUARD = "fork_touch_guard";       // boolean
+    public static final String KEY_INPUT_OPT = "fork_input_opt";           // boolean
+    public static final String KEY_POINTER_SPEED = "fork_pointer_speed";   // string int
+    public static final String KEY_INPUT_SAVED = "fork_input_saved";
+    public static final String KEY_CHARGE_LIMIT = "fork_charge_limit";     // boolean
+    public static final String KEY_CHARGE_SAVED = "fork_charge_saved";
+    public static final String KEY_AUTOLAUNCH_PKG = "fork_autolaunch_pkg"; // package or ""
+    public static final String KEY_BLACK_FAILSAFE_HOURS = "fork_black_failsafe_hours"; // string int, 0=off
 
     private ForkFeatures() {}
 
@@ -129,6 +144,24 @@ public final class ForkFeatures {
         });
         reader.setDaemon(true);
         reader.start();
+        // Drain stderr as well: Shizuku.newProcess does not merge it, and an
+        // unread stderr pipe can fill up and hang the process.
+        StringBuilder err = new StringBuilder();
+        Thread errReader = new Thread(() -> {
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(process.getErrorStream()))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    synchronized (err) {
+                        err.append(line).append('\n');
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "reading stderr failed (" + via + ")", e);
+            }
+        });
+        errReader.setDaemon(true);
+        errReader.start();
         int exit = -1;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -142,12 +175,19 @@ public final class ForkFeatures {
                 exit = process.waitFor();
             }
             reader.join(2000);
+            errReader.join(2000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        synchronized (out) {
-            return new ShellResult(exit, out.toString().trim(), via);
+        String stdout;
+        synchronized (out) { stdout = out.toString().trim(); }
+        String stderr;
+        synchronized (err) { stderr = err.toString().trim(); }
+        if (!stderr.isEmpty()) {
+            Log.w(TAG, "stderr (" + via + "): " + stderr);
+            stdout = stdout.isEmpty() ? stderr : stdout + "\n" + stderr;
         }
+        return new ShellResult(exit, stdout, via);
     }
 
     // Runs a shell command, preferring Shizuku and falling back to root.
@@ -194,23 +234,47 @@ public final class ForkFeatures {
                 Toast.makeText(context.getApplicationContext(), message, Toast.LENGTH_LONG).show());
     }
 
+    // All fork shell/preference work is serialized on one thread so rapid
+    // connect/disconnect events cannot race each other.
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "SecondScreenFork");
+        t.setDaemon(true);
+        return t;
+    });
+
     private static void runAsync(Runnable runnable) {
-        new Thread(runnable, "SecondScreenFork").start();
+        EXECUTOR.execute(runnable);
+    }
+
+    // Runs work on the same serialized executor (used by BlackModeService so
+    // its stopSelfResult can wait for completion without racing connect hooks).
+    public static void runSerialized(Runnable runnable) {
+        EXECUTOR.execute(runnable);
     }
 
     // ------------------------------------------------- display connect hooks
 
     // Called when an external display has been connected.
     public static void onDisplayConnected(final Context context) {
+        onDisplayConnected(context, -1);
+    }
+
+    public static void onDisplayConnected(final Context context, final int displayId) {
         final Context appContext = context.getApplicationContext();
         runAsync(() -> {
             SharedPreferences prefMain = U.getPrefMain(appContext);
+            recordConnectedDisplay(appContext, displayId);
             if (prefMain.getBoolean(KEY_IME_SWITCH, false))
                 switchIme(appContext, true);
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, true);
             applyAudioOutput(appContext);
             applyOverscanExpand(appContext, true);
+            if (prefMain.getBoolean(KEY_INPUT_OPT, false))
+                applyInputOptimization(appContext, true);
+            if (prefMain.getBoolean(KEY_CHARGE_LIMIT, false))
+                applyChargeLimit(appContext, true);
+            autoLaunchApp(appContext, displayId);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
                 if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
                     setBlackMode(appContext, true, false);
@@ -233,6 +297,8 @@ public final class ForkFeatures {
             if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
                 switchLauncher(appContext, false);
             applyOverscanExpand(appContext, false);
+            applyInputOptimization(appContext, false);
+            applyChargeLimit(appContext, false);
         });
     }
 
@@ -269,11 +335,19 @@ public final class ForkFeatures {
             for (String res : SB_HEIGHT_RES) {
                 String name = SB_OVERLAY_PREFIX + res;
                 // 0x05 = TYPE_DIMENSION, 0x00000001 = 0 in dp (complex unit DIP)
-                ShellResult r = runRoot("cmd overlay fabricate --target android --name " + name
-                        + " android:dimen/" + res + " 0x05 0x00000001"
-                        + " && cmd overlay enable --user 0 com.android.shell:" + name);
-                if (r.ok()) ok++;
-                else errors.append(res).append(": ").append(r.output).append('\n');
+                // The fabricated overlay's namespace depends on who ran the
+                // command (root here), so discover the real identifier from
+                // `cmd overlay list` instead of assuming com.android.shell.
+                ShellResult fab = runRoot("cmd overlay fabricate --target android --name " + name
+                        + " android:dimen/" + res + " 0x05 0x00000001");
+                String identifier = findOverlayIdentifier(name);
+                ShellResult r = identifier != null
+                        ? runRoot("cmd overlay enable --user 0 " + identifier)
+                        : fab;
+                if (fab.ok() && identifier != null && r.ok()) ok++;
+                else errors.append(res).append(": fabricate=").append(fab.output)
+                        .append(" identifier=").append(identifier)
+                        .append(" enable=").append(r.output).append('\n');
             }
             ShellResult list = runRoot("cmd overlay list --user 0 android");
             boolean cutoutWasOn = list.output.contains("[x] " + NO_CUTOUT_OVERLAY);
@@ -285,15 +359,40 @@ public final class ForkFeatures {
                     + "、ノッチ非表示 " + (cutoutOk ? "OK" : "失敗")
                     + (ok == 0 ? "（root を確認）" : ""));
         } else {
-            StringBuilder cmd = new StringBuilder();
-            for (String res : SB_HEIGHT_RES)
-                cmd.append("cmd overlay disable --user 0 com.android.shell:")
-                        .append(SB_OVERLAY_PREFIX).append(res).append("; ");
-            if (!prefMain.getBoolean(KEY_NO_CUTOUT_WAS_ON, false))
-                cmd.append("cmd overlay disable --user 0 ").append(NO_CUTOUT_OVERLAY).append("; ");
-            runRoot(cmd.toString());
+            for (String res : SB_HEIGHT_RES) {
+                String identifier = findOverlayIdentifier(SB_OVERLAY_PREFIX + res);
+                if (identifier == null) {
+                    Log.w(TAG, "status bar overlay not found on disable: " + res);
+                    continue;
+                }
+                ShellResult r = runRoot("cmd overlay disable --user 0 " + identifier);
+                if (!r.ok())
+                    Log.w(TAG, "failed to disable overlay " + identifier
+                            + " exit=" + r.exitCode + " out=" + r.output);
+            }
+            if (!prefMain.getBoolean(KEY_NO_CUTOUT_WAS_ON, false)) {
+                ShellResult r = runRoot("cmd overlay disable --user 0 " + NO_CUTOUT_OVERLAY);
+                if (!r.ok())
+                    Log.w(TAG, "failed to disable noCutout overlay: " + r.output);
+            }
             prefMain.edit().remove(KEY_NO_CUTOUT_WAS_ON).apply();
         }
+    }
+
+    // Finds the full identifier (e.g. "com.android.shell:SsnHideStatusBar_x"
+    // or "android:SsnHideStatusBar_x") of a fabricated overlay by parsing
+    // `cmd overlay list`. Returns null if not present. Blocking.
+    private static String findOverlayIdentifier(String name) {
+        ShellResult list = runRoot("cmd overlay list --user 0 android");
+        if (!list.ok() && list.output.isEmpty())
+            list = runRoot("cmd overlay list --user 0");
+        for (String line : list.output.split("\n")) {
+            String token = line.trim()
+                    .replaceFirst("^\\[[x ]\\]\\s*", "").trim();
+            if (token.equals(name) || token.endsWith(":" + name))
+                return token;
+        }
+        return null;
     }
 
     // ------------------------------------------------------- audio output
@@ -351,14 +450,51 @@ public final class ForkFeatures {
                         .getMethod("setPreferredDeviceForStrategy",
                                 strategyClass, android.media.AudioDeviceInfo.class);
                 Object ok = setPreferred.invoke(am, strategy, target);
-                toastText(appContext, Boolean.TRUE.equals(ok)
-                        ? "オーディオ出力先: " + target.getProductName()
-                        : "オーディオ出力先の変更が拒否されました");
+                if (Boolean.TRUE.equals(ok)) {
+                    toastText(appContext, "オーディオ出力先: " + target.getProductName());
+                    return;
+                }
+                Log.w(TAG, "setPreferredDeviceForStrategy refused (MODIFY_AUDIO_ROUTING?)");
+                throw new SecurityException("preferred device refused");
             } catch (Throwable t) {
-                Log.w(TAG, "applyAudioOutput failed", t);
+                // Hidden API needs MODIFY_AUDIO_ROUTING (system signature), so
+                // a normal app process is usually refused. Fall back to the
+                // public communication-device API where available.
+                Log.w(TAG, "applyAudioOutput hidden API failed, trying fallback", t);
+                if (applyAudioOutputFallback(appContext, pref))
+                    return;
                 toastText(appContext, "オーディオ出力先の変更に失敗: " + t.getClass().getSimpleName());
             }
         });
+    }
+
+    // Public-API fallback for audio routing: setCommunicationDevice (API 31+).
+    // This affects communication routing rather than all media, but it is the
+    // only route a non-system app can take. Returns true if it took effect.
+    private static boolean applyAudioOutputFallback(Context context, String pref) {
+        if (Build.VERSION.SDK_INT < 31)
+            return false;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    context.getSystemService(Context.AUDIO_SERVICE);
+            int[] types;
+            switch (pref) {
+                case "bluetooth": types = new int[]{8, 26, 7}; break;
+                case "usb": types = new int[]{11, 22, 12}; break;
+                default: types = new int[]{2}; break;
+            }
+            for (int type : types) {
+                for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                    if (d.getType() == type && am.setCommunicationDevice(d)) {
+                        toastText(context, "オーディオ出力先(通話経路): " + d.getProductName());
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "applyAudioOutputFallback failed", t);
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ IME
@@ -527,7 +663,15 @@ public final class ForkFeatures {
         Intent intent = new Intent(context,
                 com.farmerbb.secondscreen.activity.BlackClockActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(intent);
+        // Always on the built-in panel, even if focus is on the external
+        // display or desktop mode is active.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ActivityOptions options = ActivityOptions.makeBasic();
+            options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+            context.startActivity(intent, options.toBundle());
+        } else {
+            context.startActivity(intent);
+        }
     }
 
     public static void stopBlackClock(Context context) {
@@ -625,6 +769,14 @@ public final class ForkFeatures {
                 restoreDozeGestures(context);
             prefMain.edit().putBoolean(KEY_BLACK_ACTIVE, on).apply();
             requestTileUpdate(context);
+            if (on) {
+                scheduleBlackFailsafe(context);
+                if (prefMain.getBoolean(KEY_TOUCH_GUARD, false))
+                    startTouchGuard(context);
+            } else {
+                cancelBlackFailsafe();
+                stopTouchGuard(context);
+            }
             Log.i(TAG, "black mode " + (on ? "ON" : "OFF"));
         } else {
             Log.w(TAG, "black mode: failed to set bl_power=" + value);
@@ -647,7 +799,13 @@ public final class ForkFeatures {
         StringBuilder saved = new StringBuilder();
         for (String key : DOZE_KEYS) {
             ShellResult get = runRoot("settings get secure " + key);
-            String value = get.ok() ? get.output.trim() : "null";
+            if (!get.ok()) {
+                // Could not read the original value: leave this key alone so
+                // restore does not delete a setting the user had configured.
+                Log.w(TAG, "doze: skipping " + key + " (get failed: " + get.output + ")");
+                continue;
+            }
+            String value = get.output.trim();
             if (saved.length() > 0)
                 saved.append(';');
             saved.append(key).append('=').append(value);
@@ -723,7 +881,22 @@ public final class ForkFeatures {
     // auto-start profile if set, otherwise the only profile if exactly one
     // exists. Returns null when the target cannot be determined.
     public static String resolveFullAutoProfile(Context context) {
+        return resolveFullAutoProfile(context, -1);
+    }
+
+    public static String resolveFullAutoProfile(Context context, int displayId) {
         SharedPreferences prefMain = U.getPrefMain(context);
+        // Per-display assignment wins over the global auto-start profile.
+        if (displayId >= 0) {
+            Display display = getDisplay(context, displayId);
+            if (display != null) {
+                String mapped = prefMain.getString(
+                        KEY_DISPLAY_PROFILE_PREFIX + displayKey(display), null);
+                if (mapped != null
+                        && new File(context.getFilesDir() + File.separator + mapped).exists())
+                    return mapped;
+            }
+        }
         String filename = prefMain.getString("hdmi_load_profile", "show_list");
         if (!"show_list".equals(filename)) {
             File file = new File(context.getFilesDir() + File.separator + filename);
@@ -731,8 +904,230 @@ public final class ForkFeatures {
                 return filename;
         }
         String[][] profiles = U.listProfiles(context);
-        if (profiles != null && profiles[0].length == 1)
+        if (profiles != null && profiles[0] != null && profiles[0].length == 1)
             return profiles[0][0];
         return null;
+    }
+
+    // ------------------------------------------- kabu.13: display profiles
+
+    private static Display getDisplay(Context context, int displayId) {
+        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+        return dm != null ? dm.getDisplay(displayId) : null;
+    }
+
+    // Stable-ish key for an external display: name + physical resolution.
+    public static String displayKey(Display display) {
+        String name = display.getName() != null ? display.getName() : "display";
+        int w = 0, h = 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Display.Mode mode = display.getMode();
+            if (mode != null) {
+                w = mode.getPhysicalWidth();
+                h = mode.getPhysicalHeight();
+            }
+        }
+        return (name + "_" + w + "x" + h).replaceAll("[^A-Za-z0-9_.-]", "_");
+    }
+
+    private static void recordConnectedDisplay(Context context, int displayId) {
+        if (displayId < 0)
+            return;
+        Display display = getDisplay(context, displayId);
+        if (display == null)
+            return;
+        U.getPrefMain(context).edit()
+                .putString(KEY_LAST_DISPLAY_KEY, displayKey(display))
+                .putString(KEY_LAST_DISPLAY_NAME,
+                        (display.getName() != null ? display.getName() : "Display")
+                                + " (" + displayKey(display) + ")")
+                .apply();
+        Log.i(TAG, "connected display: " + displayKey(display));
+    }
+
+    // ------------------------------------------------ kabu.13: touch guard
+
+    public static void startTouchGuard(Context context) {
+        try {
+            Intent intent = new Intent(context,
+                    com.farmerbb.secondscreen.service.TouchGuardService.class);
+            context.startService(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "startTouchGuard failed", t);
+        }
+    }
+
+    public static void stopTouchGuard(Context context) {
+        try {
+            context.stopService(new Intent(context,
+                    com.farmerbb.secondscreen.service.TouchGuardService.class));
+        } catch (Throwable t) {
+            Log.w(TAG, "stopTouchGuard failed", t);
+        }
+    }
+
+    // --------------------------------------------- kabu.13: black failsafe
+
+    private static final Handler FAILSAFE_HANDLER = new Handler(Looper.getMainLooper());
+    private static Runnable failsafeRunnable;
+
+    private static void scheduleBlackFailsafe(final Context context) {
+        cancelBlackFailsafe();
+        int hours = 0;
+        try {
+            hours = Integer.parseInt(U.getPrefMain(context)
+                    .getString(KEY_BLACK_FAILSAFE_HOURS, "0"));
+        } catch (Exception ignored) {}
+        if (hours <= 0)
+            return;
+        final Context appContext = context.getApplicationContext();
+        failsafeRunnable = () -> {
+            Log.w(TAG, "black mode failsafe timer fired, restoring panel");
+            runAsync(() -> setBlackMode(appContext, false, true));
+        };
+        FAILSAFE_HANDLER.postDelayed(failsafeRunnable, hours * 3600_000L);
+        Log.i(TAG, "black mode failsafe scheduled in " + hours + "h");
+    }
+
+    private static void cancelBlackFailsafe() {
+        if (failsafeRunnable != null) {
+            FAILSAFE_HANDLER.removeCallbacks(failsafeRunnable);
+            failsafeRunnable = null;
+        }
+    }
+
+    // ------------------------------------------- kabu.13: input optimization
+
+    // While connected: hide the virtual keyboard when a hardware keyboard is
+    // present and apply the configured pointer speed. Original values are
+    // saved and restored on disconnect; keys that cannot be read are skipped.
+    private static void applyInputOptimization(Context context, boolean connected) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        if (connected) {
+            if (prefMain.getString(KEY_INPUT_SAVED, null) != null)
+                return;
+            String pointerSpeed = prefMain.getString(KEY_POINTER_SPEED, "0");
+            String[][] settings = {
+                    {"secure", "show_ime_with_hard_keyboard", "0"},
+                    {"system", "pointer_speed", pointerSpeed},
+            };
+            StringBuilder saved = new StringBuilder();
+            for (String[] setting : settings) {
+                ShellResult get = runShell("settings get " + setting[0] + " " + setting[1]);
+                if (!get.ok()) {
+                    Log.w(TAG, "input opt: skipping " + setting[1]
+                            + " (get failed: " + get.output + ")");
+                    continue;
+                }
+                if (saved.length() > 0)
+                    saved.append(';');
+                saved.append(setting[0]).append(':').append(setting[1])
+                        .append('=').append(get.output.trim());
+                runShell("settings put " + setting[0] + " " + setting[1] + " " + setting[2]);
+            }
+            prefMain.edit().putString(KEY_INPUT_SAVED, saved.toString()).apply();
+        } else {
+            String saved = prefMain.getString(KEY_INPUT_SAVED, null);
+            if (saved == null)
+                return;
+            for (String pair : saved.split(";")) {
+                int eq = pair.indexOf('=');
+                int colon = pair.indexOf(':');
+                if (eq <= 0 || colon <= 0)
+                    continue;
+                String ns = pair.substring(0, colon);
+                String key = pair.substring(colon + 1, eq);
+                String value = pair.substring(eq + 1);
+                if ("null".equals(value) || value.isEmpty())
+                    runShell("settings delete " + ns + " " + key);
+                else
+                    runShell("settings put " + ns + " " + key + " " + value);
+            }
+            prefMain.edit().remove(KEY_INPUT_SAVED).apply();
+        }
+    }
+
+    // ---------------------------------------------- kabu.13: charge control
+
+    // Candidate charge-limit nodes (very device dependent). Only limit-type
+    // nodes are touched; original values are saved and restored. Any failure
+    // is logged/toasted and never crashes.
+    private static final String[][] CHARGE_NODES = {
+            {"/sys/class/power_supply/battery/charge_control_limit", "80"},
+            {"/sys/class/power_supply/battery/charge_control_end_threshold", "80"},
+            {"/sys/class/power_supply/battery/charge_limit", "80"},
+            {"/sys/class/power_supply/main/charge_control_limit", "80"},
+    };
+
+    private static void applyChargeLimit(Context context, boolean connected) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        try {
+            if (connected) {
+                if (prefMain.getString(KEY_CHARGE_SAVED, null) != null)
+                    return;
+                for (String[] node : CHARGE_NODES) {
+                    ShellResult cat = runRoot("cat " + node[0] + " 2>/dev/null");
+                    if (!cat.ok() || cat.output.trim().isEmpty())
+                        continue;
+                    String original = cat.output.trim().split("\\s+")[0];
+                    ShellResult write = runRoot("echo " + node[1] + " > " + node[0]);
+                    ShellResult check = runRoot("cat " + node[0]);
+                    if (write.ok() && check.output.trim().startsWith(node[1])) {
+                        prefMain.edit().putString(KEY_CHARGE_SAVED,
+                                node[0] + "=" + original).apply();
+                        toastText(context, "充電上限を" + node[1] + "%に設定: " + node[0]);
+                        return;
+                    }
+                    Log.w(TAG, "charge limit write failed for " + node[0]
+                            + ": " + write.output + " readback=" + check.output);
+                }
+                toastText(context, "充電制御ノードが見つかりませんでした（端末非対応）");
+            } else {
+                String saved = prefMain.getString(KEY_CHARGE_SAVED, null);
+                if (saved == null)
+                    return;
+                int eq = saved.lastIndexOf('=');
+                if (eq > 0) {
+                    ShellResult r = runRoot("echo " + saved.substring(eq + 1)
+                            + " > " + saved.substring(0, eq));
+                    if (!r.ok())
+                        Log.w(TAG, "charge limit restore failed: " + r.output);
+                }
+                prefMain.edit().remove(KEY_CHARGE_SAVED).apply();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "applyChargeLimit failed", t);
+        }
+    }
+
+    // ------------------------------------------------ kabu.13: auto launch
+
+    // Launches the configured app on the external display shortly after
+    // connect (delay lets the profile/resolution change settle first).
+    private static void autoLaunchApp(final Context context, final int displayId) {
+        final String pkg = U.getPrefMain(context).getString(KEY_AUTOLAUNCH_PKG, "");
+        if (pkg == null || pkg.isEmpty() || displayId < 0)
+            return;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                Intent intent = context.getPackageManager()
+                        .getLaunchIntentForPackage(pkg);
+                if (intent == null) {
+                    Log.w(TAG, "auto-launch: no launch intent for " + pkg);
+                    return;
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ActivityOptions options = ActivityOptions.makeBasic();
+                    options.setLaunchDisplayId(displayId);
+                    context.startActivity(intent, options.toBundle());
+                } else {
+                    context.startActivity(intent);
+                }
+                Log.i(TAG, "auto-launched " + pkg + " on display " + displayId);
+            } catch (Throwable t) {
+                Log.w(TAG, "auto-launch failed for " + pkg, t);
+            }
+        }, 1500);
     }
 }

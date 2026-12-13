@@ -40,13 +40,19 @@ public final class BlackModeService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
-        if (ACTION_ON.equals(action))
-            new Thread(() -> ForkFeatures.setBlackMode(this, true, true)).start();
-        else if (ACTION_OFF.equals(action))
-            new Thread(() -> ForkFeatures.setBlackMode(this, false, true)).start();
-        else
-            ForkFeatures.toggleBlackModeAsync(this);
-        stopSelf(startId);
+        // Use the application context (this service may be destroyed while
+        // the root commands run) and only stop after the work completes.
+        final android.content.Context appContext = getApplicationContext();
+        ForkFeatures.runSerialized(() -> {
+            if (ACTION_ON.equals(action))
+                ForkFeatures.setBlackMode(appContext, true, true);
+            else if (ACTION_OFF.equals(action))
+                ForkFeatures.setBlackMode(appContext, false, true);
+            else
+                ForkFeatures.setBlackMode(appContext,
+                        !ForkFeatures.isBlackModeActive(appContext), true);
+            stopSelfResult(startId);
+        });
         return START_NOT_STICKY;
     }
 }

@@ -34,9 +34,12 @@ import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
 
-import java.text.SimpleDateFormat;
+import com.farmerbb.secondscreen.R;
+
+import java.text.DateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Random;
 
 // Fork: black screen UI for the built-in panel while an external display
 // is connected. Pure black (OLED pixels off) at minimum brightness.
@@ -52,6 +55,19 @@ public final class BlackClockActivity extends Activity {
     private TextView dateView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable hideClock = () -> setClockVisible(false);
+    private final Random random = new Random();
+    // Burn-in protection: shift the clock by a few dp every minute.
+    private final Runnable pixelShift = new Runnable() {
+        @Override
+        public void run() {
+            if (clockLayout != null) {
+                float density = getResources().getDisplayMetrics().density;
+                clockLayout.setTranslationX((random.nextInt(17) - 8) * density);
+                clockLayout.setTranslationY((random.nextInt(17) - 8) * density);
+            }
+            handler.postDelayed(this, 60_000);
+        }
+    };
     private GestureDetector gestureDetector;
 
     private final BroadcastReceiver finishReceiver = new BroadcastReceiver() {
@@ -105,7 +121,7 @@ public final class BlackClockActivity extends Activity {
         clockLayout.addView(dateView);
 
         TextView hint = new TextView(this);
-        hint.setText("上にスワイプで戻る");
+        hint.setText(R.string.fork_black_clock_hint);
         hint.setTextSize(14);
         hint.setTextColor(Color.rgb(80, 80, 80));
         hint.setGravity(Gravity.CENTER);
@@ -133,15 +149,18 @@ public final class BlackClockActivity extends Activity {
                     @Override
                     public boolean onFling(MotionEvent e1, MotionEvent e2,
                                            float velocityX, float velocityY) {
+                        float density = getResources().getDisplayMetrics().density;
                         if (e1 != null && e2 != null
-                                && e1.getY() - e2.getY() > 150
-                                && velocityY < -300) {
+                                && e1.getY() - e2.getY() > 80 * density
+                                && velocityY < -300 * density) {
                             finish();
                             return true;
                         }
                         return false;
                     }
                 });
+
+        handler.postDelayed(pixelShift, 60_000);
 
         if (android.os.Build.VERSION.SDK_INT >= 33)
             registerReceiver(finishReceiver, new IntentFilter(ACTION_FINISH),
@@ -162,9 +181,10 @@ public final class BlackClockActivity extends Activity {
 
     private void setClockVisible(boolean visible) {
         handler.removeCallbacks(hideClock);
+        handler.removeCallbacks(pixelShift);
         if (visible) {
-            String date = new SimpleDateFormat("M月d日 EEEE", Locale.JAPANESE)
-                    .format(new Date());
+            String date = DateFormat.getDateInstance(DateFormat.FULL,
+                    Locale.getDefault()).format(new Date());
             BatteryManager bm = (BatteryManager) getSystemService(BATTERY_SERVICE);
             int level = bm != null
                     ? bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
