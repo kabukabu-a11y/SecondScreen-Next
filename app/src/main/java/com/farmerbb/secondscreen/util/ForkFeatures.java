@@ -68,6 +68,7 @@ public final class ForkFeatures {
     public static final String KEY_LAUNCHER_SWITCH = "fork_launcher_switch"; // boolean
     public static final String KEY_LAUNCHER_TARGET = "fork_launcher_target"; // component flatten
     public static final String KEY_LAUNCHER_PREV = "fork_launcher_prev";     // component flatten
+    public static final String KEY_LAUNCHER_METHOD = "fork_launcher_method"; // cached "home:shizuku" etc.
     public static final String KEY_BLACK_AUTO = "fork_black_auto";           // boolean
     public static final String KEY_BLACK_MODE = "fork_black_mode";           // clock|panel
     public static final String KEY_BLACK_ACTIVE = "fork_black_active";       // boolean
@@ -174,8 +175,8 @@ public final class ForkFeatures {
             } else {
                 exit = process.waitFor();
             }
-            reader.join(2000);
-            errReader.join(2000);
+            reader.join(500);
+            errReader.join(500);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -250,6 +251,30 @@ public final class ForkFeatures {
         EXECUTOR.execute(runnable);
     }
 
+    // kabu.15: launcher switching gets its own urgent-priority thread so it
+    // never queues behind IME/audio/overscan shell work on the serialized
+    // executor. Single-threaded, so connect/disconnect order is preserved.
+    private static final ExecutorService LAUNCHER_EXECUTOR =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(() -> {
+                    android.os.Process.setThreadPriority(
+                            android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
+                    r.run();
+                }, "SecondScreenLauncher");
+                t.setDaemon(true);
+                return t;
+            });
+
+    // Pre-warm the Shizuku binder check and HOME resolution when the
+    // connection service starts, so the first connect does not pay for it.
+    public static void warmUp(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> {
+            shizukuGranted();
+            currentHomeComponent(appContext);
+        });
+    }
+
     // Runs work on the same serialized executor (used by BlackModeService so
     // its stopSelfResult can wait for completion without racing connect hooks).
     public static void runSerialized(Runnable runnable) {
@@ -265,13 +290,14 @@ public final class ForkFeatures {
 
     public static void onDisplayConnected(final Context context, final int displayId) {
         final Context appContext = context.getApplicationContext();
+        // Launcher first, on its own priority thread (kabu.15).
+        if (U.getPrefMain(appContext).getBoolean(KEY_LAUNCHER_SWITCH, false))
+            LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, true));
         runAsync(() -> {
             SharedPreferences prefMain = U.getPrefMain(appContext);
             recordConnectedDisplay(appContext, displayId);
             if (prefMain.getBoolean(KEY_IME_SWITCH, false))
                 switchIme(appContext, true);
-            if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
-                switchLauncher(appContext, true);
             applyAudioOutput(appContext);
             applyOverscanExpand(appContext, true);
             if (prefMain.getBoolean(KEY_INPUT_OPT, false))
@@ -291,6 +317,9 @@ public final class ForkFeatures {
     // Called when the external display has been disconnected.
     public static void onDisplayDisconnected(final Context context) {
         final Context appContext = context.getApplicationContext();
+        // Launcher restore first, on its own priority thread (kabu.15).
+        if (U.getPrefMain(appContext).getBoolean(KEY_LAUNCHER_SWITCH, false))
+            LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, false));
         runAsync(() -> {
             SharedPreferences prefMain = U.getPrefMain(appContext);
             stopBlackClock(appContext);
@@ -298,8 +327,6 @@ public final class ForkFeatures {
                 setBlackMode(appContext, false, false);
             if (prefMain.getBoolean(KEY_IME_SWITCH, false))
                 switchIme(appContext, false);
-            if (prefMain.getBoolean(KEY_LAUNCHER_SWITCH, false))
-                switchLauncher(appContext, false);
             applyOverscanExpand(appContext, false);
             applyInputOptimization(appContext, false);
             applyChargeLimit(appContext, false);
@@ -596,32 +623,50 @@ public final class ForkFeatures {
 
     // Tries both known ways of changing the default launcher and logs the
     // result of each. Which one works depends on the device/Android version.
+    // kabu.15: the method+route that worked last time is cached and tried
+    // first, so the steady state is a single shell invocation instead of
+    // up to four (2 methods x Shizuku/root).
     private static boolean applyLauncher(Context context, ComponentName target) {
         String component = target.flattenToString();
         String pkg = target.getPackageName();
+        SharedPreferences prefMain = U.getPrefMain(context);
 
-        // cmd failures often exit 0, so verification decides, and a failed
-        // shell-context attempt is retried as root.
-        String[] commands = {
-                "cmd package set-home-activity " + component,
-                "cmd role add-role-holder android.app.role.HOME " + pkg
+        // {methodId, command, rootDirect}
+        String[][] attempts = {
+                {"home", "cmd package set-home-activity " + component, ""},
+                {"home", "cmd package set-home-activity " + component, "root"},
+                {"role", "cmd role add-role-holder android.app.role.HOME " + pkg, ""},
+                {"role", "cmd role add-role-holder android.app.role.HOME " + pkg, "root"},
         };
-        for (String command : commands) {
-            ShellResult r = runShell(command);
-            Log.i(TAG, command + " exit=" + r.exitCode
-                    + " via=" + r.via + " out=" + r.output);
-            ComponentName now = currentHomeComponent(context);
-            if (now != null && now.getPackageName().equals(pkg))
-                return true;
-            if (!"root".equals(r.via)) {
-                ShellResult r2 = runRoot(command);
-                Log.i(TAG, command + " (root retry) exit=" + r2.exitCode
-                        + " out=" + r2.output);
-                now = currentHomeComponent(context);
-                if (now != null && now.getPackageName().equals(pkg))
-                    return true;
+        // Move the cached winner to the front.
+        String cached = prefMain.getString(KEY_LAUNCHER_METHOD, null);
+        if (cached != null) {
+            for (int i = 1; i < attempts.length; i++) {
+                String key = attempts[i][0] + ":"
+                        + ("root".equals(attempts[i][2]) ? "root" : "shizuku");
+                if (key.equals(cached)) {
+                    String[] tmp = attempts[0];
+                    attempts[0] = attempts[i];
+                    attempts[i] = tmp;
+                    break;
+                }
             }
         }
+
+        // cmd failures often exit 0, so verification decides.
+        for (String[] attempt : attempts) {
+            ShellResult r = "root".equals(attempt[2])
+                    ? runRoot(attempt[1]) : runShell(attempt[1]);
+            Log.i(TAG, attempt[1] + " exit=" + r.exitCode
+                    + " via=" + r.via + " out=" + r.output);
+            ComponentName now = currentHomeComponent(context);
+            if (now != null && now.getPackageName().equals(pkg)) {
+                prefMain.edit().putString(KEY_LAUNCHER_METHOD,
+                        attempt[0] + ":" + r.via).apply();
+                return true;
+            }
+        }
+        prefMain.edit().remove(KEY_LAUNCHER_METHOD).apply();
         return false;
     }
 

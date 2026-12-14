@@ -192,6 +192,8 @@ public final class DisplayConnectionService extends Service implements ServiceIn
             if(isExternalDisplay(display))
                 externalIds.add(display.getDisplayId());
         manager.registerDisplayListener(listener, null);
+        // Fork kabu.15: pre-warm Shizuku/HOME resolution for fast switching
+        ForkFeatures.warmUp(this);
     }
 
     @Override
