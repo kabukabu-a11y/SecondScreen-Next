@@ -97,6 +97,9 @@ public final class ForkFeatures {
     public static final String KEY_TV_SWITCH = "fork_tv_switch";           // boolean
     public static final String KEY_TV_APPS = "fork_tv_apps";               // comma-separated packages
     public static final String KEY_TV_ACTIVE = "fork_tv_active";           // boolean (internal)
+    // kabu.17: the apps force-stopped on connect, so disconnect stops the
+    // same ones even if the selection was edited while connected.
+    public static final String KEY_TV_ACTIVE_APPS = "fork_tv_active_apps"; // comma-separated (internal)
     // Force TV for LSPosed (the user's fork of bluestacks_tv_mode_lsposed).
     public static final String TV_MODULE_PKG = "io.github.kabukabu.bstvmode";
     // Shared flag for a TV module that wants to follow the connection state
@@ -876,11 +879,14 @@ public final class ForkFeatures {
         // Non-root parts first: they cannot fail and must not wait on su.
         stopBlackClock(context);
         stopTouchGuard(context);
-        cancelBlackFailsafe(context);
+        // kabu.17: the failsafe alarm is cancelled only once the panel is
+        // known to be back (below). Cancelling it up front left a panel
+        // whose restore failed dark with no timer to retry it.
         boolean needRoot = prefMain.getBoolean(KEY_BLACK_ACTIVE, false)
                 || prefMain.getBoolean(KEY_BLACK_PENDING, false)
                 || prefMain.getString(KEY_BLACK_DOZE_SAVED, null) != null;
         if (!needRoot) {
+            cancelBlackFailsafe(context);
             requestTileUpdate(context);
             return true;
         }
@@ -913,6 +919,7 @@ public final class ForkFeatures {
         }
         boolean dozeOk = panelOk && restoreDozeGestures(context);
         if (panelOk) {
+            cancelBlackFailsafe(context);
             SharedPreferences.Editor editor = prefMain.edit()
                     .putBoolean(KEY_BLACK_ACTIVE, false)
                     .remove(KEY_BLACK_PENDING);
@@ -1369,8 +1376,11 @@ public final class ForkFeatures {
     // connection state; the current Force TV module does not read it and
     // keeps its scoped apps in TV UI regardless.
     public static List<String> getTvApps(SharedPreferences prefs) {
+        return parseTvApps(prefs.getString(KEY_TV_APPS, ""));
+    }
+
+    private static List<String> parseTvApps(String raw) {
         List<String> result = new ArrayList<>();
-        String raw = prefs.getString(KEY_TV_APPS, "");
         if (raw == null || raw.isEmpty())
             return result;
         for (String pkg : raw.split(",")) {
@@ -1398,9 +1408,19 @@ public final class ForkFeatures {
             // On disconnect, undo only what a connect did (idempotent).
             if (!connected && !prefMain.getBoolean(KEY_TV_ACTIVE, false))
                 return;
-            List<String> apps = getTvApps(prefMain);
-            if (connected)
-                prefMain.edit().putBoolean(KEY_TV_ACTIVE, true).commit();
+            List<String> apps;
+            if (connected) {
+                apps = getTvApps(prefMain);
+                prefMain.edit().putBoolean(KEY_TV_ACTIVE, true)
+                        .putString(KEY_TV_ACTIVE_APPS, android.text.TextUtils.join(",", apps))
+                        .commit();
+            } else if (prefMain.contains(KEY_TV_ACTIVE_APPS)) {
+                // kabu.17: stop exactly what connect stopped, not the
+                // current selection (it may have been edited meanwhile).
+                apps = parseTvApps(prefMain.getString(KEY_TV_ACTIVE_APPS, ""));
+            } else {
+                apps = getTvApps(prefMain); // connected under kabu.16
+            }
             ShellResult prop = runRoot("setprop " + TV_FLAG_PROP + " " + (connected ? "1" : "0"));
             if (!prop.ok())
                 Log.w(TAG, "tv mode: setprop failed: " + prop.output);
@@ -1417,7 +1437,7 @@ public final class ForkFeatures {
                     Log.w(TAG, "tv mode: force-stop failed for " + pkg + ": " + r.output);
             }
             if (!connected)
-                prefMain.edit().remove(KEY_TV_ACTIVE).commit();
+                prefMain.edit().remove(KEY_TV_ACTIVE).remove(KEY_TV_ACTIVE_APPS).commit();
             Log.i(TAG, "tv mode " + (connected ? "on" : "off") + ": stopped "
                     + stopped + "/" + apps.size());
             if (apps.isEmpty())

@@ -185,6 +185,15 @@ public final class BlackClockActivity extends Activity {
                     Context.RECEIVER_NOT_EXPORTED);
         else
             registerReceiver(finishReceiver, new IntentFilter(ACTION_FINISH));
+
+        // kabu.17: a disconnect right after connect sends ACTION_FINISH
+        // before this receiver exists, which left the black screen on the
+        // panel with no display attached. Check once more here.
+        android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager)
+                getSystemService(DISPLAY_SERVICE);
+        if (com.farmerbb.secondscreen.service.DisplayConnectionService
+                .countExternalDisplays(dm) == 0)
+            finish();
     }
 
     private void hideSystemUi() {
