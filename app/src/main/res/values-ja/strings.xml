@@ -328,4 +328,20 @@
     <string name="fork_charge_limit_title">接続中の充電上限（root）</string>
     <string name="fork_charge_limit_summary">充電制御ノードがある端末では、ディスプレイ接続中だけ充電を80%に制限する。切断時に復元</string>
     <string name="fork_autolaunch_title">外部ディスプレイに自動起動するアプリ</string>
+    <string name="fork_black_restore_failed">真っ黒画面から本体画面を戻せませんでした（root）。次の切断・アプリ起動時に再試行します</string>
+    <string name="fork_input_target_title">優先する入力先</string>
+    <string-array name="fork_input_target_entries">
+        <item>自動</item><item>リモコン（マウス）：入力を外部ディスプレイに保つ</item>
+    </string-array>
+    <string-array name="fork_input_target_values">
+        <item>auto</item><item>remote</item>
+    </string-array>
+    <string name="fork_tv_switch_title">接続中はアプリを TV UI に切り替え（root）</string>
+    <string name="fork_tv_switch_summary">接続時と切断時に選んだアプリを強制停止し、次の起動で TV UI／スマホ UI にする。TV UI 自体には Force TV（LSPosed モジュール）が必要</string>
+    <string name="fork_tv_apps_title">TV UI にするアプリ</string>
+    <string name="fork_tv_module_found">Force TV モジュール：インストール済み（LSPosed のスコープにもアプリを入れること）</string>
+    <string name="fork_tv_module_missing">Force TV モジュール：見つかりません。強制停止だけで UI は変わりません</string>
+    <string name="fork_tv_toast_on">TV UI：%2$d 個中 %1$d 個のアプリを停止。開き直すと TV UI</string>
+    <string name="fork_tv_toast_off">TV UI 終了：%2$d 個中 %1$d 個のアプリを停止</string>
+    <string name="fork_tv_toast_no_module">Force TV モジュール未インストールのため UI は変わりません</string>
 </resources>

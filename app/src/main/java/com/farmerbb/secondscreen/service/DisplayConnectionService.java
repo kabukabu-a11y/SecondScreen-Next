@@ -107,6 +107,11 @@ public final class DisplayConnectionService extends Service implements ServiceIn
                 if(noExternalLeft) {
                     // Fork: restore keyboard/launcher/panel on disconnect
                     ForkFeatures.onDisplayDisconnected(DisplayConnectionService.this);
+                } else if(countExternalDisplays(dm) == 0) {
+                    // Fork kabu.16: a virtual display went away (or the ID
+                    // bookkeeping missed the external one). With no real
+                    // external display left the panel must not stay dark.
+                    ForkFeatures.restoreBlackModeIfNoDisplay(DisplayConnectionService.this);
                 }
                 if(noExternalLeft
                         && !prefCurrent.getBoolean("not_active", true)) {
@@ -194,6 +199,10 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         manager.registerDisplayListener(listener, null);
         // Fork kabu.15: pre-warm Shizuku/HOME resolution for fast switching
         ForkFeatures.warmUp(this);
+        // Fork kabu.16: a disconnect that happened while this service was
+        // not running left nothing to undo the black panel.
+        if(externalIds.isEmpty())
+            ForkFeatures.restoreBlackModeIfNoDisplay(this);
     }
 
     @Override
@@ -242,7 +251,10 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         DisplayManager manager = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         manager.unregisterDisplayListener(listener);
 
-        // Fork: never leave the panel powered down when this service stops
-        ForkFeatures.restoreBlackModeIfNoDisplay(this);
+        // Fork: never leave the panel powered down when this service stops.
+        // kabu.16: unconditional (idempotent) restore. With the listener gone
+        // nothing would undo black mode on a later disconnect, even if a
+        // display is still connected now.
+        ForkFeatures.restoreBlackModeAsync(this, "service-stop");
     }
 }

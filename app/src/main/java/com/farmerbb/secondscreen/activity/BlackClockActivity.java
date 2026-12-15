@@ -69,6 +69,7 @@ public final class BlackClockActivity extends Activity {
         }
     };
     private GestureDetector gestureDetector;
+    private boolean remoteInput;
 
     private final BroadcastReceiver finishReceiver = new BroadcastReceiver() {
         @Override
@@ -81,12 +82,29 @@ public final class BlackClockActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        remoteInput = com.farmerbb.secondscreen.util.ForkFeatures.preferRemoteInput(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        if (remoteInput) {
+            // kabu.16, input target = remote (mouse):
+            // 1) Not focusable: a focused window here made the built-in
+            //    panel the top-focused display, so remote keys and the mouse
+            //    pointer went to this black screen instead of the TV.
+            //    Touches (tap for clock, swipe up) still arrive.
+            // 2) System bars stay "visible" (black, dark icons) instead of
+            //    hidden: hidden bars put the input system into lights-out,
+            //    which shortens the pointer inactivity timeout to ~3 s, so
+            //    the mouse pointer kept disappearing between presses.
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            getWindow().setStatusBarColor(Color.BLACK);
+            getWindow().setNavigationBarColor(Color.BLACK);
+        }
         getWindow().setBackgroundDrawable(
                 new android.graphics.drawable.ColorDrawable(Color.BLACK));
-        if (android.os.Build.VERSION.SDK_INT >= 30)
+        if (android.os.Build.VERSION.SDK_INT >= 30 && !remoteInput)
             getWindow().setDecorFitsSystemWindows(false);
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.screenBrightness = 0.01f;
@@ -170,6 +188,16 @@ public final class BlackClockActivity extends Activity {
     }
 
     private void hideSystemUi() {
+        if (remoteInput) {
+            // Keep bars shown but unobtrusive (dark icons on black).
+            int flags = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 23)
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (android.os.Build.VERSION.SDK_INT >= 26)
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+            return;
+        }
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION

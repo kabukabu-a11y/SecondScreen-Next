@@ -147,6 +147,10 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putString(ForkFeatures.KEY_POINTER_SPEED, prefMain.getString(ForkFeatures.KEY_POINTER_SPEED, "0"));
         editor.putBoolean(ForkFeatures.KEY_CHARGE_LIMIT, prefMain.getBoolean(ForkFeatures.KEY_CHARGE_LIMIT, false));
         editor.putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, prefMain.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, ""));
+        // kabu.16
+        editor.putString(ForkFeatures.KEY_INPUT_TARGET, prefMain.getString(ForkFeatures.KEY_INPUT_TARGET, "auto"));
+        editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
+        editor.putString(ForkFeatures.KEY_TV_APPS, prefMain.getString(ForkFeatures.KEY_TV_APPS, ""));
         editor.apply();
 
         if(addPrefs) {
@@ -164,6 +168,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("fork_launcher_switch").setOnPreferenceClickListener(this);
             findPreference("fork_display_profile_assign").setOnPreferenceClickListener(this);
             findPreference("fork_autolaunch_select").setOnPreferenceClickListener(this);
+            findPreference("fork_tv_apps_select").setOnPreferenceClickListener(this);
             ((ListPreference) findPreference("fork_audio_output"))
                     .setOnPreferenceChangeListener((preference, newValue) -> {
                         U.getPrefMain(getActivity()).edit()
@@ -264,6 +269,27 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         if(lastDisplay != null)
             findPreference("fork_display_profile_assign").setSummary(lastDisplay);
 
+        // kabu.16: TV-UI apps
+        java.util.List<String> tvApps = ForkFeatures.getTvApps(prefNew);
+        String tvSummary;
+        if(tvApps.isEmpty())
+            tvSummary = getString(R.string.fork_not_selected);
+        else {
+            StringBuilder sb = new StringBuilder();
+            for(String pkg : tvApps) {
+                if(sb.length() > 0) sb.append(", ");
+                try {
+                    sb.append(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+                } catch (PackageManager.NameNotFoundException e) {
+                    sb.append(pkg);
+                }
+            }
+            tvSummary = sb.toString();
+        }
+        tvSummary += "\n" + getString(ForkFeatures.tvModuleInstalled(getActivity())
+                ? R.string.fork_tv_module_found : R.string.fork_tv_module_missing);
+        findPreference("fork_tv_apps_select").setSummary(tvSummary);
+
         Preference blackAuto = findPreference("fork_black_auto");
         if(!ForkFeatures.blackModeSupported()) {
             blackAuto.setEnabled(false);
@@ -362,6 +388,55 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                 .show();
     }
 
+    // kabu.16: multi-select of launchable apps for TV UI switching.
+    private void showTvAppsSelectDialog() {
+        Intent intent = new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        final PackageManager pm = getActivity().getPackageManager();
+        List<ResolveInfo> resolved = pm.queryIntentActivities(intent, 0);
+        final java.util.List<String> pkgs = new java.util.ArrayList<>();
+        final java.util.List<CharSequence> labelList = new java.util.ArrayList<>();
+        java.util.Collections.sort(resolved, (a, b) -> a.loadLabel(pm).toString()
+                .compareToIgnoreCase(b.loadLabel(pm).toString()));
+        String self = getActivity().getPackageName();
+        for(ResolveInfo info : resolved) {
+            String pkg = info.activityInfo.packageName;
+            if(pkg.equals(self) || pkgs.contains(pkg)) continue;
+            pkgs.add(pkg);
+            labelList.add(info.loadLabel(pm));
+        }
+        final java.util.List<String> selected = ForkFeatures.getTvApps(U.getPrefNew(getActivity()));
+        // Keep selections whose app is no longer listed (e.g. uninstalled).
+        final java.util.List<String> keep = new java.util.ArrayList<>();
+        for(String pkg : selected)
+            if(!pkgs.contains(pkg)) keep.add(pkg);
+        CharSequence[] labels = labelList.toArray(new CharSequence[0]);
+        final boolean[] checked = new boolean[pkgs.size()];
+        for(int i = 0; i < pkgs.size(); i++)
+            checked[i] = selected.contains(pkgs.get(i));
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.fork_tv_apps_title)
+                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    StringBuilder sb = new StringBuilder();
+                    for(String pkg : keep) {
+                        if(sb.length() > 0) sb.append(',');
+                        sb.append(pkg);
+                    }
+                    for(int i = 0; i < pkgs.size(); i++) {
+                        if(!checked[i]) continue;
+                        if(sb.length() > 0) sb.append(',');
+                        sb.append(pkgs.get(i));
+                    }
+                    U.getPrefNew(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_TV_APPS, sb.toString())
+                            .apply();
+                    updateForkSummaries();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void requestShizukuIfNeeded() {
         if(ForkFeatures.shizukuAvailable() && !ForkFeatures.shizukuGranted()) {
             try {
@@ -446,6 +521,10 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putString(ForkFeatures.KEY_POINTER_SPEED, prefNew.getString(ForkFeatures.KEY_POINTER_SPEED, "0"));
         editor.putBoolean(ForkFeatures.KEY_CHARGE_LIMIT, prefNew.getBoolean(ForkFeatures.KEY_CHARGE_LIMIT, false));
         editor.putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, prefNew.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, ""));
+        // kabu.16: new settings must be copied here too, or they are lost
+        editor.putString(ForkFeatures.KEY_INPUT_TARGET, prefNew.getString(ForkFeatures.KEY_INPUT_TARGET, "auto"));
+        editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
+        editor.putString(ForkFeatures.KEY_TV_APPS, prefNew.getString(ForkFeatures.KEY_TV_APPS, ""));
         editor.apply();
 
         // Cleanup
@@ -472,6 +551,9 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         prefNewEditor.remove(ForkFeatures.KEY_POINTER_SPEED);
         prefNewEditor.remove(ForkFeatures.KEY_CHARGE_LIMIT);
         prefNewEditor.remove(ForkFeatures.KEY_AUTOLAUNCH_PKG);
+        prefNewEditor.remove(ForkFeatures.KEY_INPUT_TARGET);
+        prefNewEditor.remove(ForkFeatures.KEY_TV_SWITCH);
+        prefNewEditor.remove(ForkFeatures.KEY_TV_APPS);
         prefNewEditor.apply();
     }
 
@@ -528,6 +610,9 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                 break;
             case "fork_autolaunch_select":
                 showAutolaunchSelectDialog();
+                break;
+            case "fork_tv_apps_select":
+                showTvAppsSelectDialog();
                 break;
             case "fork_ime_switch":
             case "fork_launcher_switch":

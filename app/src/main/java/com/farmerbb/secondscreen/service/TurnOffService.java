@@ -32,6 +32,7 @@ import com.farmerbb.secondscreen.activity.UnableToStartActivity;
 import com.farmerbb.secondscreen.activity.TaskerConditionActivity;
 import com.farmerbb.secondscreen.util.CommandDispatcher;
 import com.farmerbb.secondscreen.util.ShowToast;
+import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
 
 import java.io.File;
@@ -83,6 +84,10 @@ public final class TurnOffService extends SecondScreenIntentService {
             // Refresh list of profiles
             U.listProfilesBroadcast(this);
         }
+
+        // Fork kabu.16: turning a profile off with no display left is also
+        // an end of screen output; restore the panel if black mode remains.
+        ForkFeatures.restoreBlackModeIfNoDisplay(this);
     }
 
     @SuppressLint("CommitPrefEdits")

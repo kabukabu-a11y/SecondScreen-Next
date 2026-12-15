@@ -154,6 +154,22 @@
     <Preference
         android:key="fork_autolaunch_select"
         android:title="@string/fork_autolaunch_title" />
+    <ListPreference
+        android:defaultValue="auto"
+        android:entries="@array/fork_input_target_entries"
+        android:entryValues="@array/fork_input_target_values"
+        android:key="fork_input_target"
+        android:summary="%s"
+        android:title="@string/fork_input_target_title" />
+    <CheckBoxPreference
+        android:defaultValue="false"
+        android:key="fork_tv_switch"
+        android:summary="@string/fork_tv_switch_summary"
+        android:title="@string/fork_tv_switch_title" />
+    <Preference
+        android:dependency="fork_tv_switch"
+        android:key="fork_tv_apps_select"
+        android:title="@string/fork_tv_apps_title" />
 
     <CheckBoxPreference
         android:defaultValue="false"

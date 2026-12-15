@@ -332,4 +332,20 @@
     <string name="fork_charge_limit_title">Charge limit while connected (root)</string>
     <string name="fork_charge_limit_summary">Limit charging to 80% while a display is connected, if the device exposes a charge-control node; restored on disconnect</string>
     <string name="fork_autolaunch_title">Auto-launch app on external display</string>
+    <string name="fork_black_restore_failed">Could not restore the built-in panel after black mode (root). It will be retried on the next disconnect / app start</string>
+    <string name="fork_input_target_title">Preferred input target</string>
+    <string-array name="fork_input_target_entries">
+        <item>Auto</item><item>Remote (mouse): keep input on the external display</item>
+    </string-array>
+    <string-array name="fork_input_target_values">
+        <item>auto</item><item>remote</item>
+    </string-array>
+    <string name="fork_tv_switch_title">Switch apps to TV UI while connected (root)</string>
+    <string name="fork_tv_switch_summary">Force-stops the selected apps on connect and disconnect so they reopen in TV UI / phone UI. The TV UI itself needs the Force TV LSPosed module</string>
+    <string name="fork_tv_apps_title">Apps for TV UI</string>
+    <string name="fork_tv_module_found">Force TV module: installed (apps must also be in its LSPosed scope)</string>
+    <string name="fork_tv_module_missing">Force TV module: not found. Apps are only force-stopped; their UI does not change</string>
+    <string name="fork_tv_toast_on">TV UI: stopped %1$d/%2$d apps. Open them again for TV UI</string>
+    <string name="fork_tv_toast_off">TV UI off: stopped %1$d/%2$d apps</string>
+    <string name="fork_tv_toast_no_module">Force TV module not installed: UI will not change</string>
 </resources>

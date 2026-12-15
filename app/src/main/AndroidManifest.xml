@@ -56,6 +56,13 @@
         tools:overrideLibrary="rikka.shizuku.provider,rikka.shizuku.api,rikka.shizuku.shared,rikka.shizuku.aidl"/>
 
     <queries>
+        <!-- kabu.16: detect the Force TV LSPosed module -->
+        <package android:name="io.github.kabukabu.bstvmode" />
+        <!-- kabu.16: TV-UI app picker lists launchable apps -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.farmerbb.secondscreen.support" />
         <package android:name="com.farmerbb.taskbar" />
         <package android:name="com.farmerbb.taskbar.paid" />
@@ -77,6 +84,13 @@
         android:label="${appName}"
         android:theme="@style/Theme.Secondscreen.2"
         tools:ignore="GoogleAppIndexingWarning">
+        <activity
+            android:name="com.farmerbb.secondscreen.activity.FocusExternalActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <activity
             android:name="com.farmerbb.secondscreen.activity.BlackClockActivity"
             android:excludeFromRecents="true"

@@ -88,6 +88,22 @@ public final class ForkFeatures {
     public static final String KEY_CHARGE_SAVED = "fork_charge_saved";
     public static final String KEY_AUTOLAUNCH_PKG = "fork_autolaunch_pkg"; // package or ""
     public static final String KEY_BLACK_FAILSAFE_HOURS = "fork_black_failsafe_hours"; // string int, 0=off
+    // kabu.16 additions
+    // Set (with commit) right before bl_power is written, cleared only after
+    // a verified restore, so a crash or a failed verify mid-way still leaves
+    // a marker that tells every end path the panel may be dark.
+    public static final String KEY_BLACK_PENDING = "fork_black_pending";   // boolean
+    public static final String KEY_INPUT_TARGET = "fork_input_target";     // auto|remote
+    public static final String KEY_TV_SWITCH = "fork_tv_switch";           // boolean
+    public static final String KEY_TV_APPS = "fork_tv_apps";               // comma-separated packages
+    public static final String KEY_TV_ACTIVE = "fork_tv_active";           // boolean (internal)
+    // Force TV for LSPosed (the user's fork of bluestacks_tv_mode_lsposed).
+    public static final String TV_MODULE_PKG = "io.github.kabukabu.bstvmode";
+    // Shared flag for a TV module that wants to follow the connection state
+    // (1 = external display connected). debug.* props are settable by root
+    // and readable from app processes. The current Force TV module does not
+    // read it yet; see applyTvMode().
+    public static final String TV_FLAG_PROP = "debug.kabu.forcetv";
 
     private ForkFeatures() {}
 
@@ -304,6 +320,9 @@ public final class ForkFeatures {
                 applyInputOptimization(appContext, true);
             if (prefMain.getBoolean(KEY_CHARGE_LIMIT, false))
                 applyChargeLimit(appContext, true);
+            // kabu.16: force-stop the TV-UI apps before auto-launch, so an
+            // auto-launched app starts fresh in the new mode.
+            applyTvMode(appContext, true);
             autoLaunchApp(appContext, displayId);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
                 if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
@@ -311,6 +330,12 @@ public final class ForkFeatures {
                 else
                     startBlackClock(appContext);
             }
+            // kabu.16: remote (mouse) input target: hand key focus to the
+            // external display unless an auto-launched app already takes it.
+            if (preferRemoteInput(appContext)
+                    && (prefMain.getString(KEY_AUTOLAUNCH_PKG, "") == null
+                    || prefMain.getString(KEY_AUTOLAUNCH_PKG, "").isEmpty()))
+                focusExternalDisplay(appContext, displayId, 2500);
         });
     }
 
@@ -322,14 +347,16 @@ public final class ForkFeatures {
             LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, false));
         runAsync(() -> {
             SharedPreferences prefMain = U.getPrefMain(appContext);
-            stopBlackClock(appContext);
-            if (prefMain.getBoolean(KEY_BLACK_ACTIVE, false))
-                setBlackMode(appContext, false, false);
+            // kabu.16: always run the (idempotent) restore. It used to run
+            // only when KEY_BLACK_ACTIVE was set, which missed panels left
+            // dark by a failed verify or an unsaved flag.
+            restoreBlackMode(appContext, false, "disconnect");
             if (prefMain.getBoolean(KEY_IME_SWITCH, false))
                 switchIme(appContext, false);
             applyOverscanExpand(appContext, false);
             applyInputOptimization(appContext, false);
             applyChargeLimit(appContext, false);
+            applyTvMode(appContext, false);
         });
     }
 
@@ -773,8 +800,11 @@ public final class ForkFeatures {
     }
 
     // Powers the built-in panel off (on=true, bl_power=4) or back on
-    // (on=false, bl_power=0) via root. Blocking; call from a background thread.
+    // (on=false, via the idempotent restoreBlackMode). Blocking; call from a
+    // background thread.
     public static boolean setBlackMode(Context context, boolean on, boolean showToast) {
+        if (!on)
+            return restoreBlackMode(context, showToast, "off");
         SharedPreferences prefMain = U.getPrefMain(context);
         List<File> nodes = probeBlPowerNodes();
         if (nodes == null) {
@@ -788,20 +818,21 @@ public final class ForkFeatures {
                 toast(context, R.string.fork_black_no_node);
             return false;
         }
-        String value = on ? "4" : "0";
+        // Marker first (synchronously), so every end path knows the panel
+        // may be dark even if the process dies before the verify below.
+        prefMain.edit().putBoolean(KEY_BLACK_PENDING, true).commit();
         boolean success = false;
         String lastError = "";
         for (File node : nodes) {
-            ShellResult result = runRoot("echo " + value + " > " + node.getAbsolutePath());
+            ShellResult result = runRoot("echo 4 > " + node.getAbsolutePath());
             if (result.ok()) {
-                // Verify by reading the node back as root.
                 ShellResult check = runRoot("cat " + node.getAbsolutePath());
-                if (check.ok() && check.output.trim().startsWith(value))
+                if (check.ok() && check.output.trim().startsWith("4"))
                     success = true;
                 else {
                     lastError = "read-back=" + check.output.trim();
                     Log.w(TAG, "black mode: verify failed for " + node
-                            + " expected=" + value + " got=" + check.output);
+                            + " expected=4 got=" + check.output);
                 }
             } else {
                 lastError = result.output.trim();
@@ -812,28 +843,101 @@ public final class ForkFeatures {
         if (success) {
             // bl_power alone leaves touch + ambient display alive, so a tap
             // still pulses the clock. Suppress doze gestures while black.
-            if (on)
-                suppressDozeGestures(context);
-            else
-                restoreDozeGestures(context);
-            prefMain.edit().putBoolean(KEY_BLACK_ACTIVE, on).apply();
+            suppressDozeGestures(context);
+            prefMain.edit().putBoolean(KEY_BLACK_ACTIVE, true).commit();
             requestTileUpdate(context);
-            if (on) {
-                scheduleBlackFailsafe(context);
-                if (prefMain.getBoolean(KEY_TOUCH_GUARD, false))
-                    startTouchGuard(context);
-            } else {
-                cancelBlackFailsafe(context);
-                stopTouchGuard(context);
-            }
-            Log.i(TAG, "black mode " + (on ? "ON" : "OFF"));
+            scheduleBlackFailsafe(context);
+            if (prefMain.getBoolean(KEY_TOUCH_GUARD, false))
+                startTouchGuard(context);
+            Log.i(TAG, "black mode ON");
         } else {
-            Log.w(TAG, "black mode: failed to set bl_power=" + value);
+            // A write may have landed even though no verify passed (some
+            // drivers read back differently): undo it instead of leaving a
+            // dark panel that nothing knows about.
+            Log.w(TAG, "black mode: failed to set bl_power=4, restoring");
+            restoreBlackMode(context, false, "on-failed");
             if (showToast)
                 toastText(context, context.getString(R.string.fork_black_write_failed)
                         + (lastError.isEmpty() ? "" : " (" + lastError + ")"));
         }
         return success;
+    }
+
+    // kabu.16: the single restore path for every way screen output ends
+    // (disconnect, virtual display removed, service stop, failsafe, manual
+    // off, app restart). Idempotent: safe to call any number of times, and
+    // cheap (no root) when nothing was ever applied. Writes bl_power=0 to
+    // every node whatever its current value, verifies, retries root up to
+    // three times, then restores doze gestures. Flags are cleared only after
+    // a verified restore, so a failed attempt is retried by the next path.
+    // Blocking; call from a background thread.
+    public static boolean restoreBlackMode(Context context, boolean showToast, String reason) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        // Non-root parts first: they cannot fail and must not wait on su.
+        stopBlackClock(context);
+        stopTouchGuard(context);
+        cancelBlackFailsafe(context);
+        boolean needRoot = prefMain.getBoolean(KEY_BLACK_ACTIVE, false)
+                || prefMain.getBoolean(KEY_BLACK_PENDING, false)
+                || prefMain.getString(KEY_BLACK_DOZE_SAVED, null) != null;
+        if (!needRoot) {
+            requestTileUpdate(context);
+            return true;
+        }
+        boolean panelOk = false;
+        String lastError = "";
+        for (int attempt = 0; attempt < 3 && !panelOk; attempt++) {
+            if (attempt > 0) {
+                try { Thread.sleep(1000); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            List<File> nodes = probeBlPowerNodes();
+            if (nodes == null) {
+                lastError = "root";
+                continue;
+            }
+            boolean all = true;
+            for (File node : nodes) {
+                runRoot("echo 0 > " + node.getAbsolutePath());
+                ShellResult check = runRoot("cat " + node.getAbsolutePath());
+                if (!check.ok() || !check.output.trim().startsWith("0")) {
+                    all = false;
+                    lastError = node.getName() + " read-back=" + check.output.trim();
+                    Log.w(TAG, "black restore: verify failed for " + node
+                            + " got=" + check.output);
+                }
+            }
+            panelOk = all; // no nodes at all also counts as restored
+        }
+        boolean dozeOk = panelOk && restoreDozeGestures(context);
+        if (panelOk) {
+            SharedPreferences.Editor editor = prefMain.edit()
+                    .putBoolean(KEY_BLACK_ACTIVE, false)
+                    .remove(KEY_BLACK_PENDING);
+            editor.commit();
+        }
+        requestTileUpdate(context);
+        Log.i(TAG, "black restore (" + reason + "): panel=" + panelOk + " doze=" + dozeOk
+                + (lastError.isEmpty() ? "" : " err=" + lastError));
+        if (!panelOk && (showToast || !"off".equals(reason)))
+            toastText(context, context.getString(R.string.fork_black_restore_failed)
+                    + (lastError.isEmpty() ? "" : " (" + lastError + ")"));
+        return panelOk;
+    }
+
+    public static void restoreBlackModeAsync(final Context context, final String reason) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> restoreBlackMode(appContext, false, reason));
+    }
+
+    // True when black mode may have left anything behind (panel, doze keys).
+    public static boolean blackModeNeedsRestore(Context context) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        return prefMain.getBoolean(KEY_BLACK_ACTIVE, false)
+                || prefMain.getBoolean(KEY_BLACK_PENDING, false)
+                || prefMain.getString(KEY_BLACK_DOZE_SAVED, null) != null;
     }
 
     private static final String[] DOZE_KEYS = {
@@ -864,24 +968,30 @@ public final class ForkFeatures {
         Log.i(TAG, "doze gestures suppressed, saved=" + saved);
     }
 
-    private static void restoreDozeGestures(Context context) {
+    private static boolean restoreDozeGestures(Context context) {
         SharedPreferences prefMain = U.getPrefMain(context);
         String saved = prefMain.getString(KEY_BLACK_DOZE_SAVED, null);
         if (saved == null)
-            return;
+            return true;
+        boolean ok = true;
         for (String pair : saved.split(";")) {
             int eq = pair.indexOf('=');
             if (eq <= 0)
                 continue;
             String key = pair.substring(0, eq);
             String value = pair.substring(eq + 1);
-            if ("null".equals(value) || value.isEmpty())
-                runRoot("settings delete secure " + key);
-            else
-                runRoot("settings put secure " + key + " " + value);
+            ShellResult r = ("null".equals(value) || value.isEmpty())
+                    ? runRoot("settings delete secure " + key)
+                    : runRoot("settings put secure " + key + " " + value);
+            if (!r.ok())
+                ok = false;
         }
-        prefMain.edit().remove(KEY_BLACK_DOZE_SAVED).apply();
-        Log.i(TAG, "doze gestures restored");
+        // Keep the saved values when a put failed, so the next restore
+        // path tries again instead of losing the user's settings.
+        if (ok)
+            prefMain.edit().remove(KEY_BLACK_DOZE_SAVED).commit();
+        Log.i(TAG, "doze gestures restored: " + ok);
+        return ok;
     }
 
     public static void toggleBlackModeAsync(final Context context) {
@@ -904,14 +1014,14 @@ public final class ForkFeatures {
     // connected anymore (e.g. the app was killed), restore the panel.
     public static void restoreBlackModeIfNoDisplay(final Context context) {
         final Context appContext = context.getApplicationContext();
-        if (!isBlackModeActive(appContext))
+        if (!blackModeNeedsRestore(appContext))
             return;
         DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
         // Count real external displays only; a screen recording or cast
         // virtual display must not keep the panel dark.
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0)
-            runAsync(() -> setBlackMode(appContext, false, false));
+            runAsync(() -> restoreBlackMode(appContext, false, "no-display"));
     }
 
     // Adds a black-mode toggle action to a notification being built.
@@ -1198,5 +1308,128 @@ public final class ForkFeatures {
                 Log.w(TAG, "auto-launch failed for " + pkg, t);
             }
         }, 1500);
+    }
+
+    // -------------------------------------- kabu.16: remote (mouse) input
+
+    // "remote" = keep remote/mouse input on the external display.
+    public static boolean preferRemoteInput(Context context) {
+        return "remote".equals(U.getPrefMain(context).getString(KEY_INPUT_TARGET, "auto"));
+    }
+
+    // Starts a no-UI activity on the external display so it becomes the
+    // top-focused display (key events and the mouse pointer follow it),
+    // then finishes immediately; focus stays on that display.
+    public static void focusExternalDisplay(final Context context, final int displayId,
+                                            long delayMs) {
+        if (displayId < 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+            return;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                if (getDisplay(context, displayId) == null)
+                    return;
+                Intent intent = new Intent(context,
+                        com.farmerbb.secondscreen.activity.FocusExternalActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                ActivityOptions options = ActivityOptions.makeBasic();
+                options.setLaunchDisplayId(displayId);
+                context.startActivity(intent, options.toBundle());
+                Log.i(TAG, "input focus handed to display " + displayId);
+            } catch (Throwable t) {
+                Log.w(TAG, "focusExternalDisplay failed", t);
+            }
+        }, delayMs);
+    }
+
+    // Returns the id of the first real external display, or -1.
+    public static int firstExternalDisplayId(Context context) {
+        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+        if (dm == null)
+            return -1;
+        for (Display d : dm.getDisplays())
+            if (com.farmerbb.secondscreen.service.DisplayConnectionService.isExternalDisplay(d))
+                return d.getDisplayId();
+        return -1;
+    }
+
+    // ---------------------------------------------- kabu.16: TV UI apps
+
+    // Which UI an app shows (TV / phone) is decided when its process starts,
+    // so the selected apps are force-stopped on connect and on disconnect;
+    // the next launch picks up the new mode.
+    //
+    // Root alone cannot put an app into TV mode: UiModeManagerService fixes
+    // the TELEVISION ui mode type at boot from the leanback/television
+    // features, `cmd uimode` only offers night/car mode, and
+    // ro.build.characteristics is read once in zygote. The TV UI itself
+    // therefore needs the Force TV LSPosed module (or Morphe-patched apps).
+    // SecondScreen writes TV_FLAG_PROP so a module can follow the
+    // connection state; the current Force TV module does not read it and
+    // keeps its scoped apps in TV UI regardless.
+    public static List<String> getTvApps(SharedPreferences prefs) {
+        List<String> result = new ArrayList<>();
+        String raw = prefs.getString(KEY_TV_APPS, "");
+        if (raw == null || raw.isEmpty())
+            return result;
+        for (String pkg : raw.split(",")) {
+            pkg = pkg.trim();
+            if (pkg.matches("[A-Za-z0-9_.]+") && !result.contains(pkg))
+                result.add(pkg);
+        }
+        return result;
+    }
+
+    public static boolean tvModuleInstalled(Context context) {
+        try {
+            context.getPackageManager().getPackageInfo(TV_MODULE_PKG, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static void applyTvMode(Context context, boolean connected) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        try {
+            if (connected && !prefMain.getBoolean(KEY_TV_SWITCH, false))
+                return;
+            // On disconnect, undo only what a connect did (idempotent).
+            if (!connected && !prefMain.getBoolean(KEY_TV_ACTIVE, false))
+                return;
+            List<String> apps = getTvApps(prefMain);
+            if (connected)
+                prefMain.edit().putBoolean(KEY_TV_ACTIVE, true).commit();
+            ShellResult prop = runRoot("setprop " + TV_FLAG_PROP + " " + (connected ? "1" : "0"));
+            if (!prop.ok())
+                Log.w(TAG, "tv mode: setprop failed: " + prop.output);
+            int stopped = 0;
+            for (String pkg : apps) {
+                if (pkg.equals(context.getPackageName()))
+                    continue;
+                ShellResult r = runRoot("am force-stop " + pkg);
+                if (!r.ok())
+                    r = runShell("am force-stop " + pkg);
+                if (r.ok())
+                    stopped++;
+                else
+                    Log.w(TAG, "tv mode: force-stop failed for " + pkg + ": " + r.output);
+            }
+            if (!connected)
+                prefMain.edit().remove(KEY_TV_ACTIVE).commit();
+            Log.i(TAG, "tv mode " + (connected ? "on" : "off") + ": stopped "
+                    + stopped + "/" + apps.size());
+            if (apps.isEmpty())
+                return;
+            String msg = context.getString(connected
+                    ? R.string.fork_tv_toast_on : R.string.fork_tv_toast_off,
+                    stopped, apps.size());
+            if (connected && !tvModuleInstalled(context))
+                msg += "\n" + context.getString(R.string.fork_tv_toast_no_module);
+            toastText(context, msg);
+        } catch (Throwable t) {
+            Log.w(TAG, "applyTvMode failed", t);
+        }
     }
 }
