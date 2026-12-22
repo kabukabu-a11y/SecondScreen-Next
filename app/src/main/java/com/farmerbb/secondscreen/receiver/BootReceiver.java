@@ -22,6 +22,7 @@ import android.content.SharedPreferences;
 import android.os.SystemClock;
 
 import com.farmerbb.secondscreen.service.BootService;
+import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.service.DisplayConnectionService;
 import com.farmerbb.secondscreen.service.NotificationService;
 import com.farmerbb.secondscreen.util.U;
@@ -43,6 +44,9 @@ public final class BootReceiver extends BroadcastReceiver {
             // Initialize preferences on BlissOS
             if(U.isBlissOs(context) && !prefMain.getBoolean("first-run", false))
                 U.initPrefs(context);
+
+            // Fork: USB dongle autosuspend daemon
+            ForkFeatures.syncUsbDongleAsync(context, false);
 
             // Restore DisplayConnectionService
             if(prefMain.getBoolean("hdmi", true) && prefMain.getBoolean("first-run", false)) {

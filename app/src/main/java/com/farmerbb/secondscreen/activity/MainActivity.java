@@ -76,6 +76,7 @@ import com.farmerbb.secondscreen.receiver.TaskerActionReceiver;
 import com.farmerbb.secondscreen.receiver.TaskerConditionReceiver;
 import com.farmerbb.secondscreen.service.DisplayConnectionService;
 import com.farmerbb.secondscreen.service.NotificationService;
+import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
 
 import java.io.File;
@@ -213,6 +214,9 @@ SystemAlertPermissionDialogFragment.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Fork: self-recover a stuck black panel (cable unplugged while
+        // asleep) before anything else, so the app opens normally.
+        ForkFeatures.recoverIfStuck(this);
         setContentView(R.layout.activity_main);
 
         if(savedInstanceState != null) {
@@ -329,6 +333,7 @@ SystemAlertPermissionDialogFragment.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        ForkFeatures.recoverIfStuck(this);
 
         if(returningFromGrantingSystemAlertPermission) {
             returningFromGrantingSystemAlertPermission = false;
@@ -921,7 +926,10 @@ SystemAlertPermissionDialogFragment.Listener {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !hasPreviouslyRequestedPermission) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
-        } else if(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || U.hasElevatedPermissions(this))
+        } else if(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || U.hasElevatedPermissions(this)
+                || U.hasElevatedPermissions(this, true))
+            // Fork: force one root re-probe before giving up; a cached
+            // false from a wake-time probe must not show "unable to start".
             showMoreDialogs();
         else
             startActivity(new Intent(this, UnableToStartActivity.class));

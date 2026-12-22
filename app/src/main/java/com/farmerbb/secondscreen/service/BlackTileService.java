@@ -36,7 +36,8 @@ public final class BlackTileService extends TileService {
     @Override
     public void onClick() {
         super.onClick();
-        if (!ForkFeatures.blackModeSupported()) {
+        if (!ForkFeatures.blackModeSupported()
+                && !ForkFeatures.blackModeNeedsRestore(this)) {
             updateTile();
             return;
         }
@@ -50,12 +51,19 @@ public final class BlackTileService extends TileService {
         if (tile == null)
             return;
         tile.setLabel(getString(R.string.fork_black_tile));
-        if (!ForkFeatures.blackModeSupported())
+        boolean needsRestore = ForkFeatures.blackModeNeedsRestore(this);
+        if (!ForkFeatures.blackModeSupported() && !needsRestore)
             tile.setState(Tile.STATE_UNAVAILABLE);
-        else if (ForkFeatures.isBlackModeActive(this))
+        else if (needsRestore)
+            // Includes the stuck state (pending/doze markers, cable already
+            // unplugged): tapping restores the panel.
             tile.setState(Tile.STATE_ACTIVE);
         else
             tile.setState(Tile.STATE_INACTIVE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            tile.setSubtitle(getString(needsRestore
+                    ? R.string.fork_tv_action_black_off
+                    : R.string.fork_tv_action_black_on));
         tile.updateTile();
     }
 }

@@ -410,7 +410,12 @@
 
         <service
             android:name="com.farmerbb.secondscreen.service.BlackModeService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="This is a short-lived service that is required to be run in the foreground to accomplish its tasks"/>
+        </service>
         <service
             android:name="com.farmerbb.secondscreen.service.TouchGuardService"
             android:exported="false" />

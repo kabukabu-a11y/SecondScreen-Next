@@ -151,6 +151,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putString(ForkFeatures.KEY_INPUT_TARGET, prefMain.getString(ForkFeatures.KEY_INPUT_TARGET, "auto"));
         editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
         editor.putString(ForkFeatures.KEY_TV_APPS, prefMain.getString(ForkFeatures.KEY_TV_APPS, ""));
+        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
         editor.apply();
 
         if(addPrefs) {
@@ -169,6 +170,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("fork_display_profile_assign").setOnPreferenceClickListener(this);
             findPreference("fork_autolaunch_select").setOnPreferenceClickListener(this);
             findPreference("fork_tv_apps_select").setOnPreferenceClickListener(this);
+            findPreference("fork_usb_dongle").setOnPreferenceClickListener(this);
             ((ListPreference) findPreference("fork_audio_output"))
                     .setOnPreferenceChangeListener((preference, newValue) -> {
                         U.getPrefMain(getActivity()).edit()
@@ -290,6 +292,10 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                 ? R.string.fork_tv_module_found : R.string.fork_tv_module_missing);
         findPreference("fork_tv_apps_select").setSummary(tvSummary);
 
+        Preference usbDongle = findPreference("fork_usb_dongle");
+        if(usbDongle != null && ForkFeatures.usbDongleEnabled(getActivity())
+                && !prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE_ROOT_OK, true))
+            usbDongle.setSummary(R.string.fork_usb_dongle_no_root_summary);
         Preference blackAuto = findPreference("fork_black_auto");
         if(!ForkFeatures.blackModeSupported()) {
             blackAuto.setEnabled(false);
@@ -525,6 +531,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putString(ForkFeatures.KEY_INPUT_TARGET, prefNew.getString(ForkFeatures.KEY_INPUT_TARGET, "auto"));
         editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
         editor.putString(ForkFeatures.KEY_TV_APPS, prefNew.getString(ForkFeatures.KEY_TV_APPS, ""));
+        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefNew.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
         editor.apply();
 
         // Cleanup
@@ -613,6 +620,12 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                 break;
             case "fork_tv_apps_select":
                 showTvAppsSelectDialog();
+                break;
+            case "fork_usb_dongle":
+                U.getPrefMain(getActivity()).edit()
+                        .putBoolean(ForkFeatures.KEY_USB_DONGLE,
+                                ((CheckBoxPreference) p).isChecked()).apply();
+                ForkFeatures.syncUsbDongleAsync(getActivity(), true);
                 break;
             case "fork_ime_switch":
             case "fork_launcher_switch":

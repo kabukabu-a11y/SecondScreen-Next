@@ -100,6 +100,11 @@ public final class ForkFeatures {
     // kabu.17: the apps force-stopped on connect, so disconnect stops the
     // same ones even if the selection was edited while connected.
     public static final String KEY_TV_ACTIVE_APPS = "fork_tv_active_apps"; // comma-separated (internal)
+    // USB dongle autosuspend (integrated from usb-dongle-no-autosuspend)
+    public static final String KEY_USB_DONGLE = "fork_usb_dongle";       // boolean, default true
+    public static final String KEY_USB_DONGLE_ROOT_OK = "fork_usb_dongle_root_ok"; // internal
+    public static final String USB_DONGLE_VID = "1915";
+    public static final String USB_DONGLE_PID = "1025";
     // Force TV for LSPosed (the user's fork of bluestacks_tv_mode_lsposed).
     public static final String TV_MODULE_PKG = "io.github.kabukabu.bstvmode";
     // Shared flag for a TV module that wants to follow the connection state
@@ -326,6 +331,8 @@ public final class ForkFeatures {
             // kabu.16: force-stop the TV-UI apps before auto-launch, so an
             // auto-launched app starts fresh in the new mode.
             applyTvMode(appContext, true);
+            syncUsbDongle(appContext, false);
+            updateTvNotification(appContext);
             autoLaunchApp(appContext, displayId);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
                 if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
@@ -354,6 +361,7 @@ public final class ForkFeatures {
             // only when KEY_BLACK_ACTIVE was set, which missed panels left
             // dark by a failed verify or an unsaved flag.
             restoreBlackMode(appContext, false, "disconnect");
+            cancelTvNotification(appContext);
             if (prefMain.getBoolean(KEY_IME_SWITCH, false))
                 switchIme(appContext, false);
             applyOverscanExpand(appContext, false);
@@ -850,6 +858,8 @@ public final class ForkFeatures {
             prefMain.edit().putBoolean(KEY_BLACK_ACTIVE, true).commit();
             requestTileUpdate(context);
             scheduleBlackFailsafe(context);
+            scheduleBlackWatchdog(context);
+            updateTvNotification(context);
             if (prefMain.getBoolean(KEY_TOUCH_GUARD, false))
                 startTouchGuard(context);
             Log.i(TAG, "black mode ON");
@@ -887,7 +897,9 @@ public final class ForkFeatures {
                 || prefMain.getString(KEY_BLACK_DOZE_SAVED, null) != null;
         if (!needRoot) {
             cancelBlackFailsafe(context);
+            cancelBlackWatchdog(context);
             requestTileUpdate(context);
+            updateTvNotification(context);
             return true;
         }
         boolean panelOk = false;
@@ -920,12 +932,14 @@ public final class ForkFeatures {
         boolean dozeOk = panelOk && restoreDozeGestures(context);
         if (panelOk) {
             cancelBlackFailsafe(context);
+            cancelBlackWatchdog(context);
             SharedPreferences.Editor editor = prefMain.edit()
                     .putBoolean(KEY_BLACK_ACTIVE, false)
                     .remove(KEY_BLACK_PENDING);
             editor.commit();
         }
         requestTileUpdate(context);
+        updateTvNotification(context);
         Log.i(TAG, "black restore (" + reason + "): panel=" + panelOk + " doze=" + dozeOk
                 + (lastError.isEmpty() ? "" : " err=" + lastError));
         if (!panelOk && (showToast || !"off".equals(reason)))
@@ -1003,7 +1017,32 @@ public final class ForkFeatures {
 
     public static void toggleBlackModeAsync(final Context context) {
         final Context appContext = context.getApplicationContext();
-        runAsync(() -> setBlackMode(appContext, !isBlackModeActive(appContext), true));
+        // A stuck state (pending marker / saved doze keys but ACTIVE false,
+        // e.g. after a failed verify) must restore, not turn black again.
+        runAsync(() -> setBlackMode(appContext,
+                !blackModeNeedsRestore(appContext), true));
+    }
+
+    // Self-recovery for "black mode left on, cable already unplugged"
+    // (disconnect missed while asleep / process killed). Safe to call on
+    // every app start and resume; no-op when a display is connected.
+    public static void recoverIfStuck(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        if (!blackModeNeedsRestore(appContext)) {
+            updateTvNotification(appContext);
+            return;
+        }
+        DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
+        if (com.farmerbb.secondscreen.service.DisplayConnectionService
+                .countExternalDisplays(dm) == 0) {
+            Log.w(TAG, "recoverIfStuck: black state with no external display, restoring");
+            runAsync(() -> {
+                restoreBlackMode(appContext, true, "recover");
+                updateTvNotification(appContext);
+            });
+        } else {
+            updateTvNotification(appContext);
+        }
     }
 
     private static void requestTileUpdate(Context context) {
@@ -1036,11 +1075,8 @@ public final class ForkFeatures {
                                           Context context, int requestCode) {
         if (!blackModeSupported())
             return;
-        Intent intent = new Intent(context, BlackModeService.class);
-        intent.setAction(BlackModeService.ACTION_TOGGLE);
-        PendingIntent pendingIntent = PendingIntent.getService(context, requestCode, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        builder.addAction(0, context.getString(R.string.fork_black_toggle), pendingIntent);
+        builder.addAction(0, context.getString(R.string.fork_black_toggle),
+                blackServicePendingIntent(context, BlackModeService.ACTION_TOGGLE, requestCode));
     }
 
     // ------------------------------------------------------------ full auto
@@ -1451,5 +1487,292 @@ public final class ForkFeatures {
         } catch (Throwable t) {
             Log.w(TAG, "applyTvMode failed", t);
         }
+    }
+
+    // --------------------------------- black watchdog (missed disconnect)
+
+    // While black mode is on, re-check every few minutes that an external
+    // display is still connected. Covers the cable being unplugged while
+    // the device is asleep or this process is frozen/killed, where
+    // onDisplayRemoved may never be delivered. AlarmManager (not a
+    // Handler) so it survives process death; the service start is allowed
+    // via the allow-while-idle temporary allowlist.
+    private static final long BLACK_WATCHDOG_MS = 5 * 60_000L;
+
+    private static PendingIntent blackWatchdogIntent(Context context, int flags) {
+        Intent intent = new Intent(context, BlackModeService.class);
+        intent.setAction(BlackModeService.ACTION_CHECK);
+        return PendingIntent.getService(context, 0xB1AD, intent,
+                flags | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    public static void scheduleBlackWatchdog(Context context) {
+        if (!blackModeNeedsRestore(context))
+            return;
+        android.app.AlarmManager am = (android.app.AlarmManager)
+                context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null)
+            return;
+        long at = android.os.SystemClock.elapsedRealtime() + BLACK_WATCHDOG_MS;
+        PendingIntent pi = blackWatchdogIntent(context, PendingIntent.FLAG_UPDATE_CURRENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+            am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        else
+            am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+    }
+
+    private static void cancelBlackWatchdog(Context context) {
+        PendingIntent pi = blackWatchdogIntent(context, PendingIntent.FLAG_NO_CREATE);
+        if (pi == null)
+            return;
+        android.app.AlarmManager am = (android.app.AlarmManager)
+                context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null)
+            am.cancel(pi);
+        pi.cancel();
+    }
+
+    // Watchdog tick (blocking; background thread): restore if the display
+    // is gone, otherwise re-arm.
+    public static void blackWatchdogTick(Context context) {
+        if (!blackModeNeedsRestore(context))
+            return;
+        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+        if (com.farmerbb.secondscreen.service.DisplayConnectionService
+                .countExternalDisplays(dm) == 0) {
+            Log.w(TAG, "black watchdog: no external display, restoring panel");
+            restoreBlackMode(context, false, "watchdog");
+            cancelTvNotification(context);
+        } else {
+            scheduleBlackWatchdog(context);
+        }
+    }
+
+    // ------------------------------ USB dongle autosuspend (root daemon)
+
+    // Integrated from the usb-dongle-no-autosuspend KernelSU module: keep
+    // the 2.4G dongle (VID/PID above) and its parent hub awake
+    // (power/control=on, autosuspend_delay_ms=-1, wakeup=enabled),
+    // re-applied every 5s because the sysfs path changes on
+    // re-enumeration. Runs as a detached root shell loop (nohup) so it
+    // keeps working if this app process dies; a pidfile makes starting
+    // idempotent and lets the toggle stop it. Root is required: Shizuku
+    // (shell) cannot write these sysfs nodes (verified on device).
+    private static final String USB_DONGLE_PIDFILE = "/data/local/tmp/ssn-usb-dongle.pid";
+    private static final String USB_DONGLE_SCRIPT = "usb-dongle-no-autosuspend.sh";
+
+    private static String usbDongleScript() {
+        return "#!/system/bin/sh\n"
+                + "VID=\"" + USB_DONGLE_VID + "\"\n"
+                + "PID=\"" + USB_DONGLE_PID + "\"\n"
+                + "USB_ROOT=\"/sys/bus/usb/devices\"\n"
+                + "PIDFILE=\"" + USB_DONGLE_PIDFILE + "\"\n"
+                + "echo $$ > \"$PIDFILE\"\n"
+                + "trap 'rm -f \"$PIDFILE\"' EXIT\n"
+                + "write_if_diff() {\n"
+                + "  [ -w \"$1\" ] || return 0\n"
+                + "  cur=\"$(cat \"$1\" 2>/dev/null)\"\n"
+                + "  [ \"$cur\" = \"$2\" ] || echo \"$2\" > \"$1\" 2>/dev/null\n"
+                + "}\n"
+                + "apply_to() {\n"
+                + "  write_if_diff \"$1/power/control\" \"on\"\n"
+                + "  write_if_diff \"$1/power/autosuspend_delay_ms\" \"-1\"\n"
+                + "  write_if_diff \"$1/power/wakeup\" \"enabled\"\n"
+                + "}\n"
+                + "parent_of() {\n"
+                + "  name=\"$(basename \"$1\")\"\n"
+                + "  case \"$name\" in\n"
+                + "    *.*) echo \"$USB_ROOT/${name%.*}\" ;;\n"
+                + "    *-*) echo \"$USB_ROOT/usb${name%%-*}\" ;;\n"
+                + "    *) echo \"\" ;;\n"
+                + "  esac\n"
+                + "}\n"
+                + "while true; do\n"
+                + "  for dev in \"$USB_ROOT\"/*; do\n"
+                + "    [ -f \"$dev/idVendor\" ] || continue\n"
+                + "    [ \"$(cat \"$dev/idVendor\" 2>/dev/null)\" = \"$VID\" ] || continue\n"
+                + "    [ \"$(cat \"$dev/idProduct\" 2>/dev/null)\" = \"$PID\" ] || continue\n"
+                + "    apply_to \"$dev\"\n"
+                + "    parent=\"$(parent_of \"$dev\")\"\n"
+                + "    if [ -n \"$parent\" ] && [ -d \"$parent\" ]; then\n"
+                + "      write_if_diff \"$parent/power/control\" \"on\"\n"
+                + "      write_if_diff \"$parent/power/autosuspend_delay_ms\" \"-1\"\n"
+                + "    fi\n"
+                + "  done\n"
+                + "  sleep 5\n"
+                + "done\n";
+    }
+
+    public static boolean usbDongleEnabled(Context context) {
+        return U.getPrefMain(context).getBoolean(KEY_USB_DONGLE, true);
+    }
+
+    public static void syncUsbDongleAsync(final Context context, final boolean showToast) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> syncUsbDongle(appContext, showToast));
+    }
+
+    // Blocking; call from a background thread (or via syncUsbDongleAsync).
+    public static void syncUsbDongle(Context context, boolean showToast) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        boolean enabled = usbDongleEnabled(context);
+        try {
+            if (enabled) {
+                File script = new File(context.getFilesDir(), USB_DONGLE_SCRIPT);
+                try (java.io.FileWriter writer = new java.io.FileWriter(script)) {
+                    writer.write(usbDongleScript());
+                }
+                // Start only if not already running (pidfile + kill -0).
+                String command = "if [ -f " + USB_DONGLE_PIDFILE + " ] && kill -0 $(cat "
+                        + USB_DONGLE_PIDFILE + " 2>/dev/null) 2>/dev/null; then echo running; "
+                        + "else nohup sh " + script.getAbsolutePath()
+                        + " >/dev/null 2>&1 & echo started; fi";
+                ShellResult r = runRoot(command);
+                boolean rootOk = r.ok() && (r.output.contains("running")
+                        || r.output.contains("started"));
+                prefMain.edit().putBoolean(KEY_USB_DONGLE_ROOT_OK, rootOk).apply();
+                Log.i(TAG, "usb dongle daemon: " + r.output + " rootOk=" + rootOk);
+                if (!rootOk && showToast)
+                    toast(context, R.string.fork_usb_dongle_no_root);
+            } else {
+                ShellResult r = runRoot("if [ -f " + USB_DONGLE_PIDFILE + " ]; then "
+                        + "kill $(cat " + USB_DONGLE_PIDFILE + ") 2>/dev/null; "
+                        + "rm -f " + USB_DONGLE_PIDFILE + "; fi; echo stopped");
+                Log.i(TAG, "usb dongle daemon stop: exit=" + r.exitCode + " " + r.output);
+                // Note: sysfs values are left as-is (control=on), matching
+                // the module; they reset on replug/reboot.
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "syncUsbDongle failed", t);
+            prefMain.edit().putBoolean(KEY_USB_DONGLE_ROOT_OK, false).apply();
+            if (showToast)
+                toast(context, R.string.fork_usb_dongle_no_root);
+        }
+        updateTvNotification(context);
+    }
+
+    public static void toggleUsbDongleAsync(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        boolean next = !usbDongleEnabled(appContext);
+        U.getPrefMain(appContext).edit().putBoolean(KEY_USB_DONGLE, next).commit();
+        toastText(appContext, appContext.getString(next
+                ? R.string.fork_usb_dongle_on : R.string.fork_usb_dongle_off));
+        syncUsbDongleAsync(appContext, true);
+    }
+
+    // ------------------------------------------- TV mode status notification
+
+    // Ongoing notification while an external display is connected (or a
+    // stuck black state needs recovery): shows TV-mode state and offers
+    // working actions — black on/off, dongle on/off, and "off" (end TV
+    // mode: restore panel, undo TV-UI switching, turn the profile off).
+    // Actions go through PendingIntent.getForegroundService (API 26+) so
+    // they are not blocked by background-service-start restrictions;
+    // BlackModeService promotes itself to foreground on start.
+    public static final int TV_NOTIFICATION_ID = 3;
+    private static final String TV_CHANNEL_ID = "fork_tv_mode";
+
+    public static PendingIntent blackServicePendingIntent(Context context, String action,
+                                                            int requestCode) {
+        Intent intent = new Intent(context, BlackModeService.class);
+        intent.setAction(action);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            return PendingIntent.getForegroundService(context, requestCode, intent, flags);
+        return PendingIntent.getService(context, requestCode, intent, flags);
+    }
+
+    public static void updateTvNotification(Context context) {
+        try {
+            DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+            int external = com.farmerbb.secondscreen.service.DisplayConnectionService
+                    .countExternalDisplays(dm);
+            boolean stuck = blackModeNeedsRestore(context) && external == 0;
+            if (external == 0 && !stuck) {
+                cancelTvNotification(context);
+                return;
+            }
+            android.app.NotificationManager nm = (android.app.NotificationManager)
+                    context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null)
+                return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                        TV_CHANNEL_ID, context.getString(R.string.fork_tv_notification_channel),
+                        android.app.NotificationManager.IMPORTANCE_LOW);
+                nm.createNotificationChannel(channel);
+            }
+            boolean black = blackModeNeedsRestore(context);
+            StringBuilder text = new StringBuilder();
+            if (stuck) {
+                text.append(context.getString(R.string.fork_tv_notification_stuck));
+            } else {
+                String name = U.getPrefMain(context).getString(KEY_LAST_DISPLAY_NAME, null);
+                text.append(name != null ? name
+                        : context.getString(R.string.fork_tv_notification_connected));
+                text.append(" / ").append(context.getString(black
+                        ? R.string.fork_tv_notification_black_on
+                        : R.string.fork_tv_notification_black_off));
+                text.append(" / ").append(context.getString(usbDongleEnabled(context)
+                        ? R.string.fork_tv_notification_dongle_on
+                        : R.string.fork_tv_notification_dongle_off));
+            }
+            Intent mainIntent = new Intent(context,
+                    com.farmerbb.secondscreen.activity.MainActivity.class);
+            PendingIntent contentIntent = PendingIntent.getActivity(context, 0x7A01, mainIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, TV_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_action_dock)
+                    .setContentTitle(context.getString(R.string.fork_tv_notification_title))
+                    .setContentText(text.toString())
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(text.toString()))
+                    .setOngoing(true)
+                    .setShowWhen(false)
+                    .setContentIntent(contentIntent)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+            // Black on/off (label follows current state)
+            builder.addAction(0, context.getString(black
+                            ? R.string.fork_tv_action_black_off
+                            : R.string.fork_tv_action_black_on),
+                    blackServicePendingIntent(context, black
+                            ? BlackModeService.ACTION_OFF : BlackModeService.ACTION_ON, 0x7A02));
+            // Dongle autosuspend on/off
+            builder.addAction(0, context.getString(usbDongleEnabled(context)
+                            ? R.string.fork_tv_action_dongle_off
+                            : R.string.fork_tv_action_dongle_on),
+                    blackServicePendingIntent(context,
+                            BlackModeService.ACTION_DONGLE_TOGGLE, 0x7A03));
+            // Off: end TV mode / recover to normal
+            builder.addAction(0, context.getString(R.string.fork_tv_action_off),
+                    blackServicePendingIntent(context, BlackModeService.ACTION_TV_OFF, 0x7A04));
+            nm.notify(TV_NOTIFICATION_ID, builder.build());
+        } catch (Throwable t) {
+            Log.w(TAG, "updateTvNotification failed", t);
+        }
+    }
+
+    public static void cancelTvNotification(Context context) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager)
+                    context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null)
+                nm.cancel(TV_NOTIFICATION_ID);
+        } catch (Throwable t) {
+            Log.w(TAG, "cancelTvNotification failed", t);
+        }
+    }
+
+    // "Off" from the notification / tile: restore the panel, undo TV-UI
+    // app switching, turn the active profile off, drop the notification.
+    // Blocking; call from a background thread.
+    public static void endTvMode(Context context) {
+        restoreBlackMode(context, true, "tv-off");
+        applyTvMode(context, false);
+        SharedPreferences prefCurrent = U.getPrefCurrent(context);
+        if (!prefCurrent.getBoolean("not_active", true))
+            U.turnOffProfile(context);
+        cancelTvNotification(context);
+        requestTileUpdate(context);
+        toast(context, R.string.fork_tv_off_done);
     }
 }

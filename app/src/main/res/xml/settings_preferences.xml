@@ -172,6 +172,12 @@
         android:title="@string/fork_tv_apps_title" />
 
     <CheckBoxPreference
+        android:defaultValue="true"
+        android:key="fork_usb_dongle"
+        android:summary="@string/fork_usb_dongle_summary"
+        android:title="@string/fork_usb_dongle_title" />
+
+    <CheckBoxPreference
         android:defaultValue="false"
         android:key="force_backlight_off"
         android:dependency="expert_mode"

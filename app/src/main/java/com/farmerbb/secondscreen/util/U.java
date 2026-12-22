@@ -592,7 +592,12 @@ public final class U {
     }
 
     public static boolean hasElevatedPermissions(Context context, boolean forceRecheck) {
+        // Fork: Shizuku-granted also counts as elevated. The fork features
+        // run through Shizuku/root, and a transient libsuperuser probe
+        // failure (e.g. right after wake) must not lock the user out with
+        // the "unable to start" screen.
         return Superuser.getInstance().available(forceRecheck)
+                || ForkFeatures.shizukuGranted()
                 || NonRootUtils.hasWriteSecureSettingsPermission(context)
                 || getPrefMain(context).getBoolean("debug_mode", false);
     }

@@ -47,5 +47,8 @@ public class SecondScreenApplication extends Application {
 
         // Fork: restore the panel if black mode was left on with no display
         ForkFeatures.restoreBlackModeIfNoDisplay(this);
+        // Fork: keep the USB dongle autosuspend daemon in sync (idempotent;
+        // the daemon itself survives this process dying).
+        ForkFeatures.syncUsbDongleAsync(this, false);
     }
 }

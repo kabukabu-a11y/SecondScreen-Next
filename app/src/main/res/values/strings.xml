@@ -348,4 +348,24 @@
     <string name="fork_tv_toast_on">TV UI: stopped %1$d/%2$d apps. Open them again for TV UI</string>
     <string name="fork_tv_toast_off">TV UI off: stopped %1$d/%2$d apps</string>
     <string name="fork_tv_toast_no_module">Force TV module not installed: UI will not change</string>
+    <string name="fork_usb_dongle_title">Disable USB dongle power saving (root)</string>
+    <string name="fork_usb_dongle_summary">Disable autosuspend for the 2.4G dongle (VID 1915 / PID 1025) and its parent hub so the first remote key press after idle is not dropped. Keeps working after the app exits</string>
+    <string name="fork_usb_dongle_no_root_summary">Currently inactive: root could not be obtained (check the KernelSU/Magisk grant for this app)</string>
+    <string name="fork_usb_dongle_no_root">USB dongle power-saving disable failed: could not get root</string>
+    <string name="fork_usb_dongle_on">USB dongle power-saving disable: on</string>
+    <string name="fork_usb_dongle_off">USB dongle power-saving disable: off</string>
+    <string name="fork_tv_notification_channel">TV mode</string>
+    <string name="fork_tv_notification_title">TV mode</string>
+    <string name="fork_tv_notification_connected">External display connected</string>
+    <string name="fork_tv_notification_black_on">Black screen on</string>
+    <string name="fork_tv_notification_black_off">Black screen off</string>
+    <string name="fork_tv_notification_dongle_on">Dongle awake</string>
+    <string name="fork_tv_notification_dongle_off">Dongle normal</string>
+    <string name="fork_tv_notification_stuck">Built-in panel is still black. Tap Off to recover</string>
+    <string name="fork_tv_action_black_on">Black on</string>
+    <string name="fork_tv_action_black_off">Black off</string>
+    <string name="fork_tv_action_dongle_on">Dongle awake on</string>
+    <string name="fork_tv_action_dongle_off">Dongle awake off</string>
+    <string name="fork_tv_action_off">Off</string>
+    <string name="fork_tv_off_done">TV mode ended</string>
 </resources>

@@ -344,4 +344,24 @@
     <string name="fork_tv_toast_on">TV UI：%2$d 個中 %1$d 個のアプリを停止。開き直すと TV UI</string>
     <string name="fork_tv_toast_off">TV UI 終了：%2$d 個中 %1$d 個のアプリを停止</string>
     <string name="fork_tv_toast_no_module">Force TV モジュール未インストールのため UI は変わりません</string>
+    <string name="fork_usb_dongle_title">USBドングルの省電力を無効化（root）</string>
+    <string name="fork_usb_dongle_summary">2.4Gドングル（VID 1915 / PID 1025）と親ハブの autosuspend を無効化し、放置後の1回目のリモコン入力が効かない問題を防ぐ。アプリが終了しても効き続ける</string>
+    <string name="fork_usb_dongle_no_root_summary">rootを取得できないため現在は無効です（KernelSU/Magiskでこのアプリへの許可を確認してください）</string>
+    <string name="fork_usb_dongle_no_root">USBドングル省電力無効化に失敗：rootを取得できませんでした</string>
+    <string name="fork_usb_dongle_on">USBドングル省電力無効化：オン</string>
+    <string name="fork_usb_dongle_off">USBドングル省電力無効化：オフ</string>
+    <string name="fork_tv_notification_channel">テレビモード</string>
+    <string name="fork_tv_notification_title">テレビモード</string>
+    <string name="fork_tv_notification_connected">外部ディスプレイ接続中</string>
+    <string name="fork_tv_notification_black_on">真っ黒画面オン</string>
+    <string name="fork_tv_notification_black_off">真っ黒画面オフ</string>
+    <string name="fork_tv_notification_dongle_on">ドングル省電力無効</string>
+    <string name="fork_tv_notification_dongle_off">ドングル通常</string>
+    <string name="fork_tv_notification_stuck">本体画面が真っ黒のままです。「オフ」で復旧できます</string>
+    <string name="fork_tv_action_black_on">真っ黒オン</string>
+    <string name="fork_tv_action_black_off">真っ黒オフ</string>
+    <string name="fork_tv_action_dongle_on">ドングル無効化オン</string>
+    <string name="fork_tv_action_dongle_off">ドングル無効化オフ</string>
+    <string name="fork_tv_action_off">オフ</string>
+    <string name="fork_tv_off_done">テレビモードを終了しました</string>
 </resources>

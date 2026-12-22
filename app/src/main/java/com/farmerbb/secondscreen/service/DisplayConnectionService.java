@@ -203,6 +203,9 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         // not running left nothing to undo the black panel.
         if(externalIds.isEmpty())
             ForkFeatures.restoreBlackModeIfNoDisplay(this);
+        // Fork: TV-mode status notification follows the real state
+        ForkFeatures.updateTvNotification(this);
+        ForkFeatures.syncUsbDongleAsync(this, false);
     }
 
     @Override
@@ -256,5 +259,6 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         // nothing would undo black mode on a later disconnect, even if a
         // display is still connected now.
         ForkFeatures.restoreBlackModeAsync(this, "service-stop");
+        ForkFeatures.cancelTvNotification(this);
     }
 }
