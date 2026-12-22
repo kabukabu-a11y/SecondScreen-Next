@@ -68,6 +68,9 @@ public final class BlackModeService extends Service {
                     new NotificationCompat.Builder(this, channelId)
                             .setSmallIcon(R.drawable.ic_action_dock)
                             .setContentTitle(getString(R.string.fork_tv_notification_title))
+                            .setContentText(getString(R.string.fork_tv_notification_updating))
+                            .setPriority(NotificationCompat.PRIORITY_MIN)
+                            .setSilent(true)
                             .setOngoing(true)
                             .setShowWhen(false)
                             .build());

@@ -103,8 +103,10 @@ public final class ForkFeatures {
     // USB dongle autosuspend (integrated from usb-dongle-no-autosuspend)
     public static final String KEY_USB_DONGLE = "fork_usb_dongle";       // boolean, default true
     public static final String KEY_USB_DONGLE_ROOT_OK = "fork_usb_dongle_root_ok"; // internal
+    public static final String KEY_USB_DONGLE_VID_PID = "fork_usb_dongle_vid_pid"; // "VID:PID" hex
     public static final String USB_DONGLE_VID = "1915";
     public static final String USB_DONGLE_PID = "1025";
+    public static final String DEFAULT_USB_DONGLE_VID_PID = USB_DONGLE_VID + ":" + USB_DONGLE_PID;
     // Force TV for LSPosed (the user's fork of bluestacks_tv_mode_lsposed).
     public static final String TV_MODULE_PKG = "io.github.kabukabu.bstvmode";
     // Shared flag for a TV module that wants to follow the connection state
@@ -1500,10 +1502,9 @@ public final class ForkFeatures {
     private static final long BLACK_WATCHDOG_MS = 5 * 60_000L;
 
     private static PendingIntent blackWatchdogIntent(Context context, int flags) {
-        Intent intent = new Intent(context, BlackModeService.class);
-        intent.setAction(BlackModeService.ACTION_CHECK);
-        return PendingIntent.getService(context, 0xB1AD, intent,
-                flags | PendingIntent.FLAG_IMMUTABLE);
+        // Use getForegroundService on API 26+ to match BlackModeService's
+        // startForeground() call and avoid BackgroundServiceStartNotAllowedException.
+        return blackServicePendingIntent(context, BlackModeService.ACTION_CHECK, 0xB1AD, flags);
     }
 
     public static void scheduleBlackWatchdog(Context context) {
@@ -1541,8 +1542,14 @@ public final class ForkFeatures {
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0) {
             Log.w(TAG, "black watchdog: no external display, restoring panel");
-            restoreBlackMode(context, false, "watchdog");
-            cancelTvNotification(context);
+            boolean restored = restoreBlackMode(context, false, "watchdog");
+            if (restored) {
+                cancelTvNotification(context);
+            } else {
+                // Keep stuck recovery notification and retry on next tick.
+                scheduleBlackWatchdog(context);
+                updateTvNotification(context);
+            }
         } else {
             scheduleBlackWatchdog(context);
         }
@@ -1559,16 +1566,36 @@ public final class ForkFeatures {
     // idempotent and lets the toggle stop it. Root is required: Shizuku
     // (shell) cannot write these sysfs nodes (verified on device).
     private static final String USB_DONGLE_PIDFILE = "/data/local/tmp/ssn-usb-dongle.pid";
+    private static final String USB_DONGLE_IDFILE = "/data/local/tmp/ssn-usb-dongle.id";
     private static final String USB_DONGLE_SCRIPT = "usb-dongle-no-autosuspend.sh";
 
-    private static String usbDongleScript() {
+    public static String normalizeUsbDongleVidPid(String raw) {
+        if (raw == null)
+            return DEFAULT_USB_DONGLE_VID_PID;
+        String cleaned = raw.trim().toLowerCase(java.util.Locale.US);
+        if (cleaned.matches("^[0-9a-f]{4}:[0-9a-f]{4}$"))
+            return cleaned;
+        return DEFAULT_USB_DONGLE_VID_PID;
+    }
+
+    public static String getUsbDongleVidPid(SharedPreferences prefs) {
+        return normalizeUsbDongleVidPid(prefs.getString(KEY_USB_DONGLE_VID_PID, DEFAULT_USB_DONGLE_VID_PID));
+    }
+
+    public static boolean isValidUsbDongleVidPid(String raw) {
+        return raw != null && raw.trim().matches("^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$");
+    }
+
+    private static String usbDongleScript(String vid, String pid) {
         return "#!/system/bin/sh\n"
-                + "VID=\"" + USB_DONGLE_VID + "\"\n"
-                + "PID=\"" + USB_DONGLE_PID + "\"\n"
+                + "VID=\"" + vid + "\"\n"
+                + "PID=\"" + pid + "\"\n"
                 + "USB_ROOT=\"/sys/bus/usb/devices\"\n"
                 + "PIDFILE=\"" + USB_DONGLE_PIDFILE + "\"\n"
+                + "IDFILE=\"" + USB_DONGLE_IDFILE + "\"\n"
                 + "echo $$ > \"$PIDFILE\"\n"
-                + "trap 'rm -f \"$PIDFILE\"' EXIT\n"
+                + "echo \"$VID:$PID\" > \"$IDFILE\"\n"
+                + "trap 'rm -f \"$PIDFILE\" \"$IDFILE\"' EXIT\n"
                 + "write_if_diff() {\n"
                 + "  [ -w \"$1\" ] || return 0\n"
                 + "  cur=\"$(cat \"$1\" 2>/dev/null)\"\n"
@@ -1618,26 +1645,36 @@ public final class ForkFeatures {
         boolean enabled = usbDongleEnabled(context);
         try {
             if (enabled) {
+                String vidPid = getUsbDongleVidPid(prefMain);
+                String[] parts = vidPid.split(":");
                 File script = new File(context.getFilesDir(), USB_DONGLE_SCRIPT);
                 try (java.io.FileWriter writer = new java.io.FileWriter(script)) {
-                    writer.write(usbDongleScript());
+                    writer.write(usbDongleScript(parts[0], parts[1]));
                 }
-                // Start only if not already running (pidfile + kill -0).
-                String command = "if [ -f " + USB_DONGLE_PIDFILE + " ] && kill -0 $(cat "
-                        + USB_DONGLE_PIDFILE + " 2>/dev/null) 2>/dev/null; then echo running; "
-                        + "else nohup sh " + script.getAbsolutePath()
-                        + " >/dev/null 2>&1 & echo started; fi";
+                // Verify /proc/$pid/cmdline matches our script to avoid PID-reuse
+                // false positives, and restart cleanly if VID:PID changed.
+                String command = "pid=\"$(cat " + USB_DONGLE_PIDFILE + " 2>/dev/null)\"; "
+                        + "cur_id=\"$(cat " + USB_DONGLE_IDFILE + " 2>/dev/null)\"; "
+                        + "if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null "
+                        + "&& tr '\\0' ' ' < /proc/\"$pid\"/cmdline 2>/dev/null | grep -q \"" + USB_DONGLE_SCRIPT + "\"; then "
+                        + "  if [ \"$cur_id\" = \"" + vidPid + "\" ]; then echo running; "
+                        + "  else kill \"$pid\" 2>/dev/null; rm -f " + USB_DONGLE_PIDFILE + " " + USB_DONGLE_IDFILE + "; "
+                        + "    nohup sh " + script.getAbsolutePath() + " >/dev/null 2>&1 & echo restarted; fi; "
+                        + "else rm -f " + USB_DONGLE_PIDFILE + " " + USB_DONGLE_IDFILE + "; "
+                        + "  nohup sh " + script.getAbsolutePath() + " >/dev/null 2>&1 & echo started; fi";
                 ShellResult r = runRoot(command);
                 boolean rootOk = r.ok() && (r.output.contains("running")
-                        || r.output.contains("started"));
+                        || r.output.contains("started")
+                        || r.output.contains("restarted"));
                 prefMain.edit().putBoolean(KEY_USB_DONGLE_ROOT_OK, rootOk).apply();
                 Log.i(TAG, "usb dongle daemon: " + r.output + " rootOk=" + rootOk);
                 if (!rootOk && showToast)
                     toast(context, R.string.fork_usb_dongle_no_root);
             } else {
-                ShellResult r = runRoot("if [ -f " + USB_DONGLE_PIDFILE + " ]; then "
-                        + "kill $(cat " + USB_DONGLE_PIDFILE + ") 2>/dev/null; "
-                        + "rm -f " + USB_DONGLE_PIDFILE + "; fi; echo stopped");
+                ShellResult r = runRoot("pid=\"$(cat " + USB_DONGLE_PIDFILE + " 2>/dev/null)\"; "
+                        + "if [ -n \"$pid\" ] && tr '\\0' ' ' < /proc/\"$pid\"/cmdline 2>/dev/null | grep -q \"" + USB_DONGLE_SCRIPT + "\"; then "
+                        + "kill \"$pid\" 2>/dev/null; fi; "
+                        + "rm -f " + USB_DONGLE_PIDFILE + " " + USB_DONGLE_IDFILE + "; echo stopped");
                 Log.i(TAG, "usb dongle daemon stop: exit=" + r.exitCode + " " + r.output);
                 // Note: sysfs values are left as-is (control=on), matching
                 // the module; they reset on replug/reboot.
@@ -1674,12 +1711,18 @@ public final class ForkFeatures {
 
     public static PendingIntent blackServicePendingIntent(Context context, String action,
                                                             int requestCode) {
+        return blackServicePendingIntent(context, action, requestCode,
+                PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    public static PendingIntent blackServicePendingIntent(Context context, String action,
+                                                            int requestCode, int flags) {
         Intent intent = new Intent(context, BlackModeService.class);
         intent.setAction(action);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        int finalFlags = flags | PendingIntent.FLAG_IMMUTABLE;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            return PendingIntent.getForegroundService(context, requestCode, intent, flags);
-        return PendingIntent.getService(context, requestCode, intent, flags);
+            return PendingIntent.getForegroundService(context, requestCode, intent, finalFlags);
+        return PendingIntent.getService(context, requestCode, intent, finalFlags);
     }
 
     public static void updateTvNotification(Context context) {

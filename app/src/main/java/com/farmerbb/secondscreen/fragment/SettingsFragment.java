@@ -152,6 +152,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
         editor.putString(ForkFeatures.KEY_TV_APPS, prefMain.getString(ForkFeatures.KEY_TV_APPS, ""));
         editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
+        editor.putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.getUsbDongleVidPid(prefMain));
         editor.apply();
 
         if(addPrefs) {
@@ -171,6 +172,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("fork_autolaunch_select").setOnPreferenceClickListener(this);
             findPreference("fork_tv_apps_select").setOnPreferenceClickListener(this);
             findPreference("fork_usb_dongle").setOnPreferenceClickListener(this);
+            findPreference("fork_usb_dongle_vid_pid").setOnPreferenceClickListener(this);
             ((ListPreference) findPreference("fork_audio_output"))
                     .setOnPreferenceChangeListener((preference, newValue) -> {
                         U.getPrefMain(getActivity()).edit()
@@ -293,9 +295,16 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         findPreference("fork_tv_apps_select").setSummary(tvSummary);
 
         Preference usbDongle = findPreference("fork_usb_dongle");
-        if(usbDongle != null && ForkFeatures.usbDongleEnabled(getActivity())
-                && !prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE_ROOT_OK, true))
-            usbDongle.setSummary(R.string.fork_usb_dongle_no_root_summary);
+        if(usbDongle != null) {
+            if(ForkFeatures.usbDongleEnabled(getActivity())
+                    && !prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE_ROOT_OK, true))
+                usbDongle.setSummary(R.string.fork_usb_dongle_no_root_summary);
+            else
+                usbDongle.setSummary(R.string.fork_usb_dongle_summary);
+        }
+        Preference usbDongleId = findPreference("fork_usb_dongle_vid_pid");
+        if(usbDongleId != null)
+            usbDongleId.setSummary(ForkFeatures.getUsbDongleVidPid(prefMain));
         Preference blackAuto = findPreference("fork_black_auto");
         if(!ForkFeatures.blackModeSupported()) {
             blackAuto.setEnabled(false);
@@ -532,6 +541,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
         editor.putString(ForkFeatures.KEY_TV_APPS, prefNew.getString(ForkFeatures.KEY_TV_APPS, ""));
         editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefNew.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
+        editor.putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.getUsbDongleVidPid(prefNew));
         editor.apply();
 
         // Cleanup
@@ -561,6 +571,8 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         prefNewEditor.remove(ForkFeatures.KEY_INPUT_TARGET);
         prefNewEditor.remove(ForkFeatures.KEY_TV_SWITCH);
         prefNewEditor.remove(ForkFeatures.KEY_TV_APPS);
+        prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE);
+        prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE_VID_PID);
         prefNewEditor.apply();
     }
 
@@ -627,6 +639,9 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                                 ((CheckBoxPreference) p).isChecked()).apply();
                 ForkFeatures.syncUsbDongleAsync(getActivity(), true);
                 break;
+            case "fork_usb_dongle_vid_pid":
+                showUsbDongleVidPidDialog();
+                break;
             case "fork_ime_switch":
             case "fork_launcher_switch":
                 if(((CheckBoxPreference) p).isChecked())
@@ -639,6 +654,42 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         }
 
         return true;
+    }
+
+
+    private void showUsbDongleVidPidDialog() {
+        final android.widget.EditText input = new android.widget.EditText(getActivity());
+        input.setSingleLine(true);
+        input.setHint(ForkFeatures.DEFAULT_USB_DONGLE_VID_PID);
+        input.setText(ForkFeatures.getUsbDongleVidPid(U.getPrefMain(getActivity())));
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.fork_usb_dongle_id_title)
+                .setMessage(R.string.fork_usb_dongle_id_hint)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    String raw = input.getText().toString().trim();
+                    if (!ForkFeatures.isValidUsbDongleVidPid(raw)) {
+                        U.showToast(getActivity(), R.string.fork_usb_dongle_id_invalid);
+                        return;
+                    }
+                    String normalized = ForkFeatures.normalizeUsbDongleVidPid(raw);
+                    U.getPrefMain(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, normalized).apply();
+                    U.getPrefNew(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, normalized).apply();
+                    updateForkSummaries();
+                    ForkFeatures.syncUsbDongleAsync(getActivity(), true);
+                })
+                .setNeutralButton(R.string.fork_usb_dongle_id_reset, (dialog, which) -> {
+                    U.getPrefMain(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.DEFAULT_USB_DONGLE_VID_PID).apply();
+                    U.getPrefNew(getActivity()).edit()
+                            .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.DEFAULT_USB_DONGLE_VID_PID).apply();
+                    updateForkSummaries();
+                    ForkFeatures.syncUsbDongleAsync(getActivity(), true);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     public void onExpertModeDialogPositiveClick(CheckBoxPreference checkBoxPreference) {

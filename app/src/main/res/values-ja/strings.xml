@@ -364,4 +364,9 @@
     <string name="fork_tv_action_dongle_off">ドングル無効化オフ</string>
     <string name="fork_tv_action_off">オフ</string>
     <string name="fork_tv_off_done">テレビモードを終了しました</string>
+    <string name="fork_tv_notification_updating">状態を反映中...</string>
+    <string name="fork_usb_dongle_id_title">USBドングルの VID:PID</string>
+    <string name="fork_usb_dongle_id_hint">4桁の16進数でベンダーIDとプロダクトIDをコロン区切りで入力してください（例: 1915:1025）。</string>
+    <string name="fork_usb_dongle_id_invalid">形式が不正です。XXXX:XXXX（16進数）で入力してください（例: 1915:1025）</string>
+    <string name="fork_usb_dongle_id_reset">初期値に戻す</string>
 </resources>
