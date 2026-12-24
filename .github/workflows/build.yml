@@ -23,7 +23,16 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Build release APK (unsigned)
-        run: ./gradlew assemblePaidRelease --stacktrace
+        run: ./gradlew assemblePaidRelease --stacktrace 2>&1 | tee /tmp/build.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Publish failure log
+        if: failure()
+        run: |
+          mkdir /tmp/log && tail -n 300 /tmp/build.log > /tmp/log/build-failure.log
+          cd /tmp/log
+          git init -q -b ci-logs
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build failure ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ci-logs
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
