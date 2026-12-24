@@ -4,11 +4,11 @@
     <style name="Theme.Secondscreen" parent="Theme.Material3.DayNight" >
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
-        <item name="colorAccent">@color/primary_dark</item>
+        <item name="colorAccent">@color/primary</item>
         <item name="android:statusBarColor">@color/primary_dark</item>
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:navigationBarColor">@color/navbar</item>
-        <item name="actionModeBackground">@color/primary</item>
+        <item name="actionModeBackground">@color/pl_selected</item>
         <item name="colorSurface">@color/card_background</item>
         <item name="colorOnSurface">@color/text_color_primary</item>
         <item name="android:textColorPrimary">@color/text_color_primary</item>
@@ -17,14 +17,14 @@
     <style name="Theme.Secondscreen.Dialog" parent="Theme.Material3.DayNight.Dialog">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
-        <item name="colorAccent">@color/primary_dark</item>
+        <item name="colorAccent">@color/primary</item>
         <item name="android:windowMinWidthMajor">95%</item>
         <item name="android:windowMinWidthMinor">95%</item>
     </style>
     <style name="Theme.Secondscreen.Dialog.List" parent="Theme.Material3.DayNight.Dialog">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
-        <item name="colorAccent">@color/primary_dark</item>
+        <item name="colorAccent">@color/primary</item>
         <item name="android:windowMinWidthMajor">80%</item>
         <item name="android:windowMinWidthMinor">80%</item>
     </style>

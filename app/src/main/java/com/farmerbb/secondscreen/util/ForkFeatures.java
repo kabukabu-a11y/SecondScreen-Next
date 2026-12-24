@@ -1378,6 +1378,12 @@ public final class ForkFeatures {
                 ShellResult stop = runRoot("am force-stop " + pkg);
                 if (!stop.ok())
                     runShell("am force-stop " + pkg);
+                // Allow ActivityManager to finish tearing down the old process
+                // before launching the fresh TV-UI instance.
+                try { Thread.sleep(150); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
             PackageManager pm = context.getPackageManager();
             Intent intent = pm.getLaunchIntentForPackage(pkg);
@@ -1392,12 +1398,22 @@ public final class ForkFeatures {
             if (comp != null && (shizukuGranted() || Superuser.getInstance().available(false))) {
                 String cmd = "am start --display " + displayId
                         + " -f 0x10200000 -n " + comp.flattenToShortString();
-                ShellResult r = runShell(cmd);
-                if (r.ok() && !r.output.contains("Error")) {
-                    Log.i(TAG, "auto-launched (shell) " + pkg + " on display " + displayId);
-                    return;
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    if (attempt > 0) {
+                        try { Thread.sleep(400); } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                    }
+                    ShellResult r = runShell(cmd);
+                    boolean failed = !r.ok() || r.output.contains("Error") || r.output.contains("Exception");
+                    if (!failed) {
+                        Log.i(TAG, "auto-launched (shell, attempt " + (attempt + 1) + ") " + pkg + " on display " + displayId);
+                        return;
+                    }
+                    Log.w(TAG, "auto-launch shell attempt " + (attempt + 1) + " failed (" + r.output + ")");
                 }
-                Log.w(TAG, "auto-launch shell failed (" + r.output + "), trying startActivity");
+                Log.w(TAG, "auto-launch shell failed after retry, trying startActivity");
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ActivityOptions options = ActivityOptions.makeBasic();
