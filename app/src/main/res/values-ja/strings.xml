@@ -402,7 +402,7 @@
     <string name="ui_nav_about">情報</string>
     <string name="ui_expand_hint">見出しをタップして開閉</string>
     <string name="ui_no_extra_options">追加オプションなし</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.25</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.26</string>
     <string name="ui_profile_long_press_hint">タップで詳細 · 長押しで編集</string>
 
     <!-- kabu.24 UI structure & information screen strings -->
@@ -445,4 +445,8 @@
     <string name="ui_about_credit_fork_body">SecondScreen-Next (kabukabu-a11y) — Android 16/17 対応、Liquid Glass UI、テレビモード・黒画面機能強化</string>
     <string name="ui_about_oss_title">採用 OSS・ライセンス</string>
     <string name="ui_about_oss_body">• QmDeve AndroidLiquidGlassView（MIT ライセンス）\n• AndroidX AppCompat / RecyclerView / Transition（Apache 2.0）\n• Material Components for Android（Apache 2.0）\n• Shizuku API &amp; Provider（Apache 2.0）\n• Chainfire libsuperuser（Apache 2.0）\n• Apache Commons Lang / toast-compat / HiddenApiBypass / Locale API（Apache 2.0）\n• FloatingActionButton by makovkastar（MIT ライセンス）\n\nSecondScreen-Next 本体は Apache License 2.0 で提供されています。</string>
+    <string name="fork_overscan_expand_applied">ステータスバー非表示: 高さ %1$d/%2$d（カットアウト %3$s）</string>
+    <string name="fork_overscan_expand_failed">ステータスバー非表示に失敗: %1$s</string>
+    <string name="fork_overscan_expand_disable_failed">ステータスバー復元に失敗: %1$s</string>
+    <string name="fork_autolaunch_failed">自動起動に失敗: %1$s（%2$s）</string>
 </resources>

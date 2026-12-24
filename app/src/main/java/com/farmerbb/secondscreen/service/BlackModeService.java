@@ -42,6 +42,7 @@ public final class BlackModeService extends Service {
     public static final String ACTION_DONGLE_TOGGLE = "com.kabukabu.secondscreen.DONGLE_TOGGLE";
     public static final String ACTION_CHECK = "com.kabukabu.secondscreen.BLACK_CHECK";
     private static final int FG_NOTIFICATION_ID = 4;
+    private volatile int latestStartId = 0;
 
     @Nullable
     @Override
@@ -77,6 +78,7 @@ public final class BlackModeService extends Service {
         } catch (Throwable t) {
             android.util.Log.w(ForkFeatures.TAG, "BlackModeService startForeground failed", t);
         }
+        latestStartId = startId;
         String action = intent != null ? intent.getAction() : null;
         // kabu.19: re-arm the watchdog immediately on a check tick,
         // before the serialized work, so the chain survives this
@@ -108,10 +110,12 @@ public final class BlackModeService extends Service {
                             !ForkFeatures.blackModeNeedsRestore(appContext), true);
                 ForkFeatures.updateTvNotification(appContext);
             } finally {
-                try {
-                    stopForeground(STOP_FOREGROUND_REMOVE);
-                } catch (Throwable ignored) {}
-                stopSelfResult(startId);
+                if (startId == latestStartId) {
+                    try {
+                        stopForeground(STOP_FOREGROUND_REMOVE);
+                    } catch (Throwable ignored) {}
+                    stopSelfResult(startId);
+                }
             }
         });
         return START_NOT_STICKY;

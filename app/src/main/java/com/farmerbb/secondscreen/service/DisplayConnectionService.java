@@ -109,11 +109,13 @@ public final class DisplayConnectionService extends Service implements ServiceIn
                     // Fork: restore keyboard/launcher/panel on disconnect
                     ForkFeatures.onDisplayDisconnected(DisplayConnectionService.this);
                 } else if(countExternalDisplays(dm) == 0) {
-                    // Fork kabu.16: a virtual display went away (or the ID
+                    // Fork kabu.16/26: a virtual display went away (or the ID
                     // bookkeeping missed the external one). With no real
-                    // external display left the panel must not stay dark.
-                    ForkFeatures.restoreBlackModeIfNoDisplay(DisplayConnectionService.this);
-                    ForkFeatures.updateTvNotification(DisplayConnectionService.this);
+                    // external display left, recover any leftover connect state.
+                    if (ForkFeatures.hasConnectionLeftovers(DisplayConnectionService.this))
+                        ForkFeatures.restoreDisconnectedStateIfLeftover(DisplayConnectionService.this);
+                    else
+                        ForkFeatures.updateTvNotification(DisplayConnectionService.this);
                 }
                 if(noExternalLeft
                         && !prefCurrent.getBoolean("not_active", true)) {
@@ -223,16 +225,11 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         ForkFeatures.scheduleBlackWatchdog(this);
         // Fork kabu.15: pre-warm Shizuku/HOME resolution for fast switching
         ForkFeatures.warmUp(this);
-        // Fork kabu.16: a disconnect that happened while this service was
-        // not running left nothing to undo the black panel.
+        // Fork kabu.16/26: a disconnect that happened while this service was
+        // not running left nothing to undo connect-time state (black panel,
+        // overlays, IME/launcher, TV mode, input/charge settings).
         if(externalIds.isEmpty()) {
-            ForkFeatures.restoreBlackModeIfNoDisplay(this);
-            // kabu.23: clear any status-bar/noCutout overlay left behind while
-            // disconnected (only hits root when our leftover marker is present).
-            if (ForkFeatures.hasOverscanExpandLeftover(this)) {
-                final android.content.Context appCtx = getApplicationContext();
-                ForkFeatures.runSerialized(() -> ForkFeatures.applyOverscanExpand(appCtx, false));
-            }
+            ForkFeatures.restoreDisconnectedStateIfLeftover(this);
         }
         // Fork: TV-mode status notification follows the real state
         ForkFeatures.updateTvNotification(this);

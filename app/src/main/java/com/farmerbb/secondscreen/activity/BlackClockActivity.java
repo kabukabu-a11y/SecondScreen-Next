@@ -21,6 +21,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
+import android.hardware.display.DisplayManager;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -70,6 +71,7 @@ public final class BlackClockActivity extends Activity {
     };
     private GestureDetector gestureDetector;
     private boolean remoteInput;
+    private DisplayManager.DisplayListener displayListener;
 
     private final BroadcastReceiver finishReceiver = new BroadcastReceiver() {
         @Override
@@ -189,8 +191,30 @@ public final class BlackClockActivity extends Activity {
         // kabu.17: a disconnect right after connect sends ACTION_FINISH
         // before this receiver exists, which left the black screen on the
         // panel with no display attached. Check once more here.
-        android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager)
-                getSystemService(DISPLAY_SERVICE);
+        DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        if (com.farmerbb.secondscreen.service.DisplayConnectionService
+                .countExternalDisplays(dm) == 0) {
+            finish();
+            return;
+        }
+        if (dm != null) {
+            displayListener = new DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int displayId) {}
+                @Override public void onDisplayChanged(int displayId) {}
+                @Override public void onDisplayRemoved(int displayId) {
+                    if (com.farmerbb.secondscreen.service.DisplayConnectionService
+                            .countExternalDisplays(dm) == 0)
+                        handler.post(() -> finish());
+                }
+            };
+            dm.registerDisplayListener(displayListener, handler);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0)
             finish();
@@ -249,6 +273,11 @@ public final class BlackClockActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacks(hideClock);
         handler.removeCallbacks(pixelShift);
+        if (displayListener != null) {
+            DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+            if (dm != null) dm.unregisterDisplayListener(displayListener);
+            displayListener = null;
+        }
         try {
             unregisterReceiver(finishReceiver);
         } catch (IllegalArgumentException ignored) {}

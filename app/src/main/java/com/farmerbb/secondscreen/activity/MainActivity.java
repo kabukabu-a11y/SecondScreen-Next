@@ -574,13 +574,18 @@ SystemAlertPermissionDialogFragment.Listener {
             if(layoutMain != null) layoutMain.setVisibility(View.GONE);
             if(secondaryTabHost != null) secondaryTabHost.setVisibility(View.VISIBLE);
             setProfileFragmentsMenuVisible(false);
-            Fragment target = clamped == TAB_SETTINGS ? new SettingsFragment() : new AboutFragment();
-            String tag = clamped == TAB_SETTINGS ? "SettingsFragment" : "AboutFragment";
-            getFragmentManager()
-                    .beginTransaction()
-                    .setCustomAnimations(R.animator.fragment_enter, R.animator.fragment_exit)
-                    .replace(R.id.secondaryTabHost, target, tag)
-                    .commit();
+            Fragment existing = getFragmentManager().findFragmentById(R.id.secondaryTabHost);
+            boolean alreadyShowing = (clamped == TAB_SETTINGS && existing instanceof SettingsFragment)
+                    || (clamped == TAB_ABOUT && existing instanceof AboutFragment);
+            if(!alreadyShowing) {
+                Fragment target = clamped == TAB_SETTINGS ? new SettingsFragment() : new AboutFragment();
+                String tag = clamped == TAB_SETTINGS ? "SettingsFragment" : "AboutFragment";
+                getFragmentManager()
+                        .beginTransaction()
+                        .setCustomAnimations(R.animator.fragment_enter, R.animator.fragment_exit)
+                        .replace(R.id.secondaryTabHost, target, tag)
+                        .commit();
+            }
             setTitle(clamped == TAB_SETTINGS ? R.string.action_settings : R.string.dialog_about_title);
             if(getSupportActionBar() != null) {
                 getSupportActionBar().setDisplayHomeAsUpEnabled(true);

@@ -28,8 +28,11 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.preference.CheckBoxPreference;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -82,19 +85,18 @@ import rikka.shizuku.Shizuku;
 // - 6 collapsible 24dp rounded category cards
 // - Live search filter across titles & summaries
 // - Modern searchable app/IME/launcher picker dialogs
-// - Preserves ALL 32 preference keys, exact default values, dependencies, and
-//   prefMain <-> draft save/cleanup semantics without conflicting with ProfileEditFragment.
+// - Preserves ALL 32 preference keys, exact default values, and dependencies.
+// - kabu.26: reads and writes prefMain directly so settings never get lost or
+//   reverted to defaults across display connect/disconnect or Activity recreation.
 public final class SettingsFragment extends Fragment implements Shizuku.OnRequestPermissionResultListener {
 
     private static final int GROUP_ALL = 0;
 
-    boolean safeMode = false;
-    boolean saveSettings;
-
     private UiStyle.Palette pal;
     private int lastBottomInset = 0;
     private String searchQuery = "";
-    private boolean initializedPrefs = false;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private SharedPreferences.OnSharedPreferenceChangeListener prefListener;
 
     private ViewGroup cardContainer;
     private TextView emptyView;
@@ -108,10 +110,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
     }
 
     Listener listener;
-
-    private static SharedPreferences getPrefDraft(Context context) {
-        return context.getSharedPreferences("settings_draft", Context.MODE_PRIVATE);
-    }
 
     private static final class CategoryCard {
         final int group;
@@ -237,7 +235,11 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             }
         });
 
-        copyMainToNew();
+        // Clean up any leftover draft file from pre-kabu.26 versions.
+        SharedPreferences legacyDraft = act.getSharedPreferences("settings_draft", Context.MODE_PRIVATE);
+        if(!legacyDraft.getAll().isEmpty())
+            legacyDraft.edit().clear().apply();
+
         buildAllCategories(act);
         refreshAllValues();
         applyFilters();
@@ -246,95 +248,45 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         applyBottomInset(lastBottomInset);
     }
 
-    private void copyMainToNew() {
-        Activity act = getActivity();
-        if(act == null || initializedPrefs)
-            return;
-        initializedPrefs = true;
-
-        SharedPreferences prefMain = U.getPrefMain(act);
-        SharedPreferences prefNew = getPrefDraft(act);
-        SharedPreferences.Editor editor = prefNew.edit();
-
-        editor.putBoolean("safe_mode", prefMain.getBoolean("safe_mode", false));
-        editor.putBoolean("hdmi", prefMain.getBoolean("hdmi", true));
-        editor.putBoolean("expert_mode", prefMain.getBoolean("expert_mode", false));
-        editor.putBoolean("force_backlight_off", prefMain.getBoolean("force_backlight_off", false));
-        editor.putBoolean("tasker_enabled", prefMain.getBoolean("tasker_enabled", true));
-        // Fork settings (all keys & defaults preserved verbatim)
-        editor.putString(ForkFeatures.KEY_THEME_MODE, prefMain.getString(ForkFeatures.KEY_THEME_MODE, "system"));
-        editor.putBoolean(ForkFeatures.KEY_FULL_AUTO, prefMain.getBoolean(ForkFeatures.KEY_FULL_AUTO, false));
-        editor.putBoolean(ForkFeatures.KEY_IME_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_IME_SWITCH, false));
-        editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
-        editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefMain.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
-        editor.putString(ForkFeatures.KEY_BLACK_MODE, prefMain.getString(ForkFeatures.KEY_BLACK_MODE, "clock"));
-        editor.putString(ForkFeatures.KEY_AUDIO_OUTPUT, prefMain.getString(ForkFeatures.KEY_AUDIO_OUTPUT, "auto"));
-        editor.putString(ForkFeatures.KEY_DISPLAY_TARGET, prefMain.getString(ForkFeatures.KEY_DISPLAY_TARGET, "auto"));
-        editor.putString(ForkFeatures.KEY_OVERSCAN_EXPAND, prefMain.getString(ForkFeatures.KEY_OVERSCAN_EXPAND, "0"));
-        String imeTarget = prefMain.getString(ForkFeatures.KEY_IME_TARGET, null);
-        if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
-        String launcherTarget = prefMain.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
-        if(launcherTarget != null) editor.putString(ForkFeatures.KEY_LAUNCHER_TARGET, launcherTarget);
-        editor.putBoolean(ForkFeatures.KEY_TOUCH_GUARD, prefMain.getBoolean(ForkFeatures.KEY_TOUCH_GUARD, false));
-        editor.putString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, prefMain.getString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, "0"));
-        editor.putBoolean(ForkFeatures.KEY_INPUT_OPT, prefMain.getBoolean(ForkFeatures.KEY_INPUT_OPT, false));
-        editor.putString(ForkFeatures.KEY_POINTER_SPEED, prefMain.getString(ForkFeatures.KEY_POINTER_SPEED, "0"));
-        editor.putBoolean(ForkFeatures.KEY_CHARGE_LIMIT, prefMain.getBoolean(ForkFeatures.KEY_CHARGE_LIMIT, false));
-        editor.putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, prefMain.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, ""));
-        editor.putString(ForkFeatures.KEY_INPUT_TARGET, prefMain.getString(ForkFeatures.KEY_INPUT_TARGET, "auto"));
-        editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
-        editor.putString(ForkFeatures.KEY_TV_APPS, prefMain.getString(ForkFeatures.KEY_TV_APPS, ""));
-        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
-        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, false));
-        editor.putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.getUsbDongleVidPid(prefMain));
-        editor.apply();
-    }
-
     @Override
     public void onStart() {
         super.onStart();
-        if(!initializedPrefs) {
-            copyMainToNew();
-            refreshAllValues();
+        Activity act = getActivity();
+        if(act != null && prefListener == null) {
+            prefListener = (prefs, key) -> uiHandler.post(() -> {
+                if(isAdded() && getView() != null)
+                    refreshAllValues();
+            });
+            U.getPrefMain(act).registerOnSharedPreferenceChangeListener(prefListener);
         }
-        saveSettings = true;
+        refreshAllValues();
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if(!initializedPrefs) {
-            copyMainToNew();
-        }
-        saveSettings = true;
         refreshAllValues();
     }
 
     @Override
     public void onStop() {
         super.onStop();
-        if(saveSettings)
-            saveSettings();
+        Activity act = getActivity();
+        if(act != null && prefListener != null) {
+            U.getPrefMain(act).unregisterOnSharedPreferenceChangeListener(prefListener);
+            prefListener = null;
+        }
     }
 
     @Override
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
-        if(hidden) {
-            if(saveSettings)
-                saveSettings();
-        } else {
-            if(!initializedPrefs) {
-                copyMainToNew();
-            }
-            saveSettings = true;
+        if(!hidden)
             refreshAllValues();
-        }
     }
 
     public void commitPendingSettings() {
-        if(saveSettings)
-            saveSettings();
+        // Settings are persisted immediately on each user action.
     }
 
     public void applyBottomInset(int bottomInsetPx) {
@@ -432,7 +384,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         CategoryCard cSafety = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_shield_modern, getString(R.string.ui_cat_safety), true);
         addSwitchRow(act, cSafety, "safe_mode", null,
-                R.string.pref_title_safe_mode, R.string.pref_description_safe_mode, false);
+                R.string.pref_title_safe_mode, R.string.pref_description_safe_mode, true);
         addSwitchRow(act, cSafety, ForkFeatures.KEY_CHARGE_LIMIT, null,
                 R.string.fork_charge_limit_title, R.string.fork_charge_limit_summary, false);
         addActionRow(act, cSafety, "fork_exact_alarm", null,
@@ -575,7 +527,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         SwitchMaterial sw = new SwitchMaterial(act);
-        sw.setChecked(getPrefDraft(act).getBoolean(key, defVal));
+        sw.setChecked(U.getPrefMain(act).getBoolean(key, defVal));
         sw.setClickable(false);
         sw.setFocusable(false);
         row.addView(sw);
@@ -705,43 +657,47 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         Activity act = getActivity();
         if(act == null)
             return;
-        SharedPreferences prefNew = getPrefDraft(act);
-        boolean next = !prefNew.getBoolean(pr.key, defVal);
+        SharedPreferences prefMain = U.getPrefMain(act);
+        boolean next = !prefMain.getBoolean(pr.key, defVal);
 
         if("safe_mode".equals(pr.key)) {
             if(!next) {
-                prefNew.edit().putBoolean("safe_mode", true).apply();
+                prefMain.edit().putBoolean("safe_mode", true).apply();
                 if(pr.toggle != null) pr.toggle.setChecked(true);
                 listener.showSafeModeDialog(null);
             } else {
-                prefNew.edit().putBoolean("safe_mode", true).apply();
+                prefMain.edit().putBoolean("safe_mode", true).apply();
                 if(pr.toggle != null) pr.toggle.setChecked(true);
-                safeModePrefChanged();
+                applySafeModeChange(act, true);
             }
             return;
         }
         if("expert_mode".equals(pr.key)) {
             if(next) {
-                prefNew.edit().putBoolean("expert_mode", false).apply();
+                prefMain.edit().putBoolean("expert_mode", false).apply();
                 if(pr.toggle != null) pr.toggle.setChecked(false);
                 listener.showExpertModeDialog(null);
             } else {
-                prefNew.edit().putBoolean("expert_mode", false).apply();
+                prefMain.edit().putBoolean("expert_mode", false).apply();
                 if(pr.toggle != null) pr.toggle.setChecked(false);
                 refreshDependencies();
             }
             return;
         }
 
-        prefNew.edit().putBoolean(pr.key, next).apply();
+        prefMain.edit().putBoolean(pr.key, next).apply();
         if(pr.toggle != null)
             pr.toggle.setChecked(next);
 
-        if(ForkFeatures.KEY_USB_DONGLE.equals(pr.key)) {
-            U.getPrefMain(act).edit().putBoolean(ForkFeatures.KEY_USB_DONGLE, next).apply();
+        if("hdmi".equals(pr.key)) {
+            Intent serviceIntent = new Intent(act, DisplayConnectionService.class);
+            if(next)
+                U.startService(act, serviceIntent);
+            else
+                act.stopService(serviceIntent);
+        } else if(ForkFeatures.KEY_USB_DONGLE.equals(pr.key)) {
             ForkFeatures.syncUsbDongleAsync(act, true);
         } else if(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF.equals(pr.key)) {
-            U.getPrefMain(act).edit().putBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, next).apply();
             ForkFeatures.syncUsbDongleAsync(act, false);
         } else if((ForkFeatures.KEY_IME_SWITCH.equals(pr.key)
                 || ForkFeatures.KEY_LAUNCHER_SWITCH.equals(pr.key)) && next) {
@@ -799,20 +755,20 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         if(act == null || rowMap.isEmpty())
             return;
         SharedPreferences prefMain = U.getPrefMain(act);
-        SharedPreferences prefNew = getPrefDraft(act);
         PackageManager pm = act.getPackageManager();
 
         // Update switch states and list summaries
         for(PrefRow pr : rowMap.values()) {
             if(pr.toggle != null) {
                 boolean def = "hdmi".equals(pr.key)
+                        || "safe_mode".equals(pr.key)
                         || "tasker_enabled".equals(pr.key)
                         || ForkFeatures.KEY_USB_DONGLE.equals(pr.key);
-                pr.toggle.setChecked(prefNew.getBoolean(pr.key, def));
+                pr.toggle.setChecked(prefMain.getBoolean(pr.key, def));
             }
             if(pr.isList) {
                 String defVal = getListDefault(pr.key);
-                String cur = prefNew.getString(pr.key, defVal);
+                String cur = prefMain.getString(pr.key, defVal);
                 String[] entries = getResources().getStringArray(pr.entriesRes);
                 String[] values = getResources().getStringArray(pr.valuesRes);
                 String label = cur;
@@ -845,7 +801,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         // IME
         PrefRow imeRow = rowMap.get("fork_ime_select");
         if(imeRow != null) {
-            String imeTarget = prefNew.getString(ForkFeatures.KEY_IME_TARGET, null);
+            String imeTarget = prefMain.getString(ForkFeatures.KEY_IME_TARGET, null);
             String imeSummary = getString(R.string.fork_not_selected);
             if(imeTarget != null) {
                 for(InputMethodInfo info : ForkFeatures.listInputMethods(act)) {
@@ -861,7 +817,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         // Launcher
         PrefRow launcherRow = rowMap.get("fork_launcher_select");
         if(launcherRow != null) {
-            String launcherTarget = prefNew.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
+            String launcherTarget = prefMain.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
             String launcherSummary = getString(R.string.fork_not_selected);
             if(launcherTarget != null) {
                 ComponentName component = ComponentName.unflattenFromString(launcherTarget);
@@ -879,7 +835,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         // Autolaunch
         PrefRow autoRow = rowMap.get("fork_autolaunch_select");
         if(autoRow != null) {
-            String pkg = prefNew.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, "");
+            String pkg = prefMain.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, "");
             String summary = getString(R.string.fork_none);
             if(pkg != null && !pkg.isEmpty()) {
                 try {
@@ -902,7 +858,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         // TV apps
         PrefRow tvRow = rowMap.get("fork_tv_apps_select");
         if(tvRow != null) {
-            List<String> tvApps = ForkFeatures.getTvApps(prefNew);
+            List<String> tvApps = ForkFeatures.getTvApps(prefMain);
             String tvSummary;
             if(tvApps.isEmpty()) {
                 tvSummary = getString(R.string.fork_not_selected);
@@ -961,13 +917,13 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         Activity act = getActivity();
         if(act == null)
             return;
-        SharedPreferences prefNew = getPrefDraft(act);
+        SharedPreferences prefMain = U.getPrefMain(act);
         for(PrefRow pr : rowMap.values()) {
             boolean enabled = true;
             if(pr.dependency != null) {
                 boolean depDef = "hdmi".equals(pr.dependency)
                         || ForkFeatures.KEY_USB_DONGLE.equals(pr.dependency);
-                enabled = prefNew.getBoolean(pr.dependency, depDef);
+                enabled = prefMain.getBoolean(pr.dependency, depDef);
             }
             if(ForkFeatures.KEY_BLACK_AUTO.equals(pr.key) && !ForkFeatures.blackModeSupported()) {
                 enabled = false;
@@ -1163,7 +1119,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             return;
         String[] entries = getResources().getStringArray(pr.entriesRes);
         String[] values = getResources().getStringArray(pr.valuesRes);
-        String cur = getPrefDraft(act).getString(pr.key, getListDefault(pr.key));
+        String cur = U.getPrefMain(act).getString(pr.key, getListDefault(pr.key));
 
         LinearLayout list = new LinearLayout(act);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -1204,12 +1160,14 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             }
 
             item.setOnClickListener(v -> {
-                getPrefDraft(act).edit().putString(pr.key, val).apply();
+                U.getPrefMain(act).edit().putString(pr.key, val).apply();
                 if(ForkFeatures.KEY_AUDIO_OUTPUT.equals(pr.key)) {
-                    U.getPrefMain(act).edit().putString(ForkFeatures.KEY_AUDIO_OUTPUT, val).apply();
                     ForkFeatures.applyAudioOutput(act);
+                } else if(ForkFeatures.KEY_OVERSCAN_EXPAND.equals(pr.key)) {
+                    DisplayManager dm = (DisplayManager) act.getSystemService(Context.DISPLAY_SERVICE);
+                    if(DisplayConnectionService.countExternalDisplays(dm) > 0 || ForkFeatures.hasOverscanExpandLeftover(act))
+                        ForkFeatures.applyOverscanExpandAsync(act);
                 } else if(ForkFeatures.KEY_THEME_MODE.equals(pr.key)) {
-                    U.getPrefMain(act).edit().putString(ForkFeatures.KEY_THEME_MODE, val).apply();
                     if("light".equals(val))
                         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
                     else if("dark".equals(val))
@@ -1245,10 +1203,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     info.getPackageName(),
                     false));
         }
-        String current = getPrefDraft(act).getString(ForkFeatures.KEY_IME_TARGET, null);
+        String current = U.getPrefMain(act).getString(ForkFeatures.KEY_IME_TARGET, null);
         ModernAppPickerDialog.showSingle(act, getString(R.string.fork_ime_select_title),
                 items, current, selected -> {
-                    getPrefDraft(act).edit()
+                    U.getPrefMain(act).edit()
                             .putString(ForkFeatures.KEY_IME_TARGET, selected.id).apply();
                     refreshAllValues();
                 });
@@ -1271,10 +1229,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     info.activityInfo.packageName,
                     false));
         }
-        String current = getPrefDraft(act).getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
+        String current = U.getPrefMain(act).getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
         ModernAppPickerDialog.showSingle(act, getString(R.string.fork_launcher_select_title),
                 items, current, selected -> {
-                    getPrefDraft(act).edit()
+                    U.getPrefMain(act).edit()
                             .putString(ForkFeatures.KEY_LAUNCHER_TARGET, selected.id).apply();
                     refreshAllValues();
                 });
@@ -1347,16 +1305,27 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 sv, null, null, null, null);
     }
 
+    private List<ResolveInfo> queryLaunchableActivities(PackageManager pm) {
+        List<ResolveInfo> combined = new ArrayList<>();
+        Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
+        launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        combined.addAll(pm.queryIntentActivities(launcherIntent, 0));
+
+        Intent leanbackIntent = new Intent(Intent.ACTION_MAIN);
+        leanbackIntent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        combined.addAll(pm.queryIntentActivities(leanbackIntent, 0));
+
+        Collections.sort(combined, (a, b) -> a.loadLabel(pm).toString()
+                .compareToIgnoreCase(b.loadLabel(pm).toString()));
+        return combined;
+    }
+
     private void showAutolaunchSelectDialog() {
         Activity act = getActivity();
         if(act == null)
             return;
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.addCategory(Intent.CATEGORY_LAUNCHER);
         PackageManager pm = act.getPackageManager();
-        List<ResolveInfo> list = pm.queryIntentActivities(intent, 0);
-        Collections.sort(list, (a, b) -> a.loadLabel(pm).toString()
-                .compareToIgnoreCase(b.loadLabel(pm).toString()));
+        List<ResolveInfo> list = queryLaunchableActivities(pm);
 
         List<ModernAppPickerDialog.Item> items = new ArrayList<>();
         items.add(new ModernAppPickerDialog.Item("", getString(R.string.fork_none), "", null, true));
@@ -1368,10 +1337,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             items.add(new ModernAppPickerDialog.Item(
                     pkg, info.loadLabel(pm).toString(), pkg, pkg, false));
         }
-        String current = getPrefDraft(act).getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, "");
+        String current = U.getPrefMain(act).getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, "");
         ModernAppPickerDialog.showSingle(act, getString(R.string.fork_autolaunch_title),
                 items, current, selected -> {
-                    getPrefDraft(act).edit()
+                    U.getPrefMain(act).edit()
                             .putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, selected.id).apply();
                     refreshAllValues();
                 });
@@ -1381,12 +1350,8 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         Activity act = getActivity();
         if(act == null)
             return;
-        Intent intent = new Intent(Intent.ACTION_MAIN);
-        intent.addCategory(Intent.CATEGORY_LAUNCHER);
         PackageManager pm = act.getPackageManager();
-        List<ResolveInfo> resolved = pm.queryIntentActivities(intent, 0);
-        Collections.sort(resolved, (a, b) -> a.loadLabel(pm).toString()
-                .compareToIgnoreCase(b.loadLabel(pm).toString()));
+        List<ResolveInfo> resolved = queryLaunchableActivities(pm);
 
         String self = act.getPackageName();
         List<String> pkgs = new ArrayList<>();
@@ -1398,7 +1363,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             items.add(new ModernAppPickerDialog.Item(
                     pkg, info.loadLabel(pm).toString(), pkg, pkg, false));
         }
-        final List<String> selected = ForkFeatures.getTvApps(getPrefDraft(act));
+        final List<String> selected = ForkFeatures.getTvApps(U.getPrefMain(act));
         // Keep selections whose app is no longer listed (e.g. uninstalled).
         final List<String> keep = new ArrayList<>();
         for(String pkg : selected) {
@@ -1417,7 +1382,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                         if(sb.length() > 0) sb.append(',');
                         sb.append(pkg);
                     }
-                    getPrefDraft(act).edit()
+                    U.getPrefMain(act).edit()
                             .putString(ForkFeatures.KEY_TV_APPS, sb.toString()).apply();
                     refreshAllValues();
                 });
@@ -1453,8 +1418,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 getString(R.string.fork_usb_dongle_id_reset), () -> {
                     U.getPrefMain(act).edit()
                             .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.DEFAULT_USB_DONGLE_VID_PID).apply();
-                    getPrefDraft(act).edit()
-                            .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.DEFAULT_USB_DONGLE_VID_PID).apply();
                     refreshAllValues();
                     ForkFeatures.syncUsbDongleAsync(act, true);
                 },
@@ -1466,8 +1429,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     }
                     String normalized = ForkFeatures.normalizeUsbDongleVidPid(raw);
                     U.getPrefMain(act).edit()
-                            .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, normalized).apply();
-                    getPrefDraft(act).edit()
                             .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, normalized).apply();
                     refreshAllValues();
                     ForkFeatures.syncUsbDongleAsync(act, true);
@@ -1502,103 +1463,8 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
     }
 
     public void onBackPressed() {
-        saveSettings();
         if(getActivity() != null)
             getActivity().finish();
-    }
-
-    private void saveSettings() {
-        Activity act = getActivity();
-        if(act == null)
-            return;
-        saveSettings = false;
-        initializedPrefs = false;
-
-        SharedPreferences prefNew = getPrefDraft(act);
-        SharedPreferences prefMain = U.getPrefMain(act);
-
-        if(safeMode) {
-            safeMode = false;
-            Intent serviceIntent = new Intent(act, SafeModeToggleService.class);
-            if(prefNew.getBoolean("safe_mode", false) && !prefMain.getBoolean("safe_mode", false)) {
-                serviceIntent.putExtra("safe_mode", true);
-                U.startService(act, serviceIntent);
-            } else if(!prefNew.getBoolean("safe_mode", false) && prefMain.getBoolean("safe_mode", false)) {
-                serviceIntent.putExtra("safe_mode", false);
-                U.startService(act, serviceIntent);
-            }
-        }
-
-        Intent serviceIntent = new Intent(act, DisplayConnectionService.class);
-        if(prefNew.getBoolean("hdmi", true))
-            U.startService(act, serviceIntent);
-        else
-            act.stopService(serviceIntent);
-
-        SharedPreferences.Editor editor = prefMain.edit();
-        editor.putBoolean("safe_mode", prefNew.getBoolean("safe_mode", false));
-        editor.putBoolean("hdmi", prefNew.getBoolean("hdmi", true));
-        editor.putBoolean("expert_mode", prefNew.getBoolean("expert_mode", false));
-        editor.putBoolean("force_backlight_off", prefNew.getBoolean("force_backlight_off", false));
-        editor.putBoolean("tasker_enabled", prefNew.getBoolean("tasker_enabled", true));
-        editor.putString(ForkFeatures.KEY_THEME_MODE, prefNew.getString(ForkFeatures.KEY_THEME_MODE, "system"));
-        editor.putBoolean(ForkFeatures.KEY_FULL_AUTO, prefNew.getBoolean(ForkFeatures.KEY_FULL_AUTO, false));
-        editor.putBoolean(ForkFeatures.KEY_IME_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_IME_SWITCH, false));
-        editor.putBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_LAUNCHER_SWITCH, false));
-        editor.putBoolean(ForkFeatures.KEY_BLACK_AUTO, prefNew.getBoolean(ForkFeatures.KEY_BLACK_AUTO, false));
-        editor.putString(ForkFeatures.KEY_BLACK_MODE, prefNew.getString(ForkFeatures.KEY_BLACK_MODE, "clock"));
-        editor.putString(ForkFeatures.KEY_AUDIO_OUTPUT, prefNew.getString(ForkFeatures.KEY_AUDIO_OUTPUT, "auto"));
-        editor.putString(ForkFeatures.KEY_DISPLAY_TARGET, prefNew.getString(ForkFeatures.KEY_DISPLAY_TARGET, "auto"));
-        editor.putString(ForkFeatures.KEY_OVERSCAN_EXPAND, prefNew.getString(ForkFeatures.KEY_OVERSCAN_EXPAND, "0"));
-        String imeTarget = prefNew.getString(ForkFeatures.KEY_IME_TARGET, null);
-        if(imeTarget != null) editor.putString(ForkFeatures.KEY_IME_TARGET, imeTarget);
-        String launcherTarget = prefNew.getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
-        if(launcherTarget != null) editor.putString(ForkFeatures.KEY_LAUNCHER_TARGET, launcherTarget);
-        editor.putBoolean(ForkFeatures.KEY_TOUCH_GUARD, prefNew.getBoolean(ForkFeatures.KEY_TOUCH_GUARD, false));
-        editor.putString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, prefNew.getString(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, "0"));
-        editor.putBoolean(ForkFeatures.KEY_INPUT_OPT, prefNew.getBoolean(ForkFeatures.KEY_INPUT_OPT, false));
-        editor.putString(ForkFeatures.KEY_POINTER_SPEED, prefNew.getString(ForkFeatures.KEY_POINTER_SPEED, "0"));
-        editor.putBoolean(ForkFeatures.KEY_CHARGE_LIMIT, prefNew.getBoolean(ForkFeatures.KEY_CHARGE_LIMIT, false));
-        editor.putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, prefNew.getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, ""));
-        editor.putString(ForkFeatures.KEY_INPUT_TARGET, prefNew.getString(ForkFeatures.KEY_INPUT_TARGET, "auto"));
-        editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
-        editor.putString(ForkFeatures.KEY_TV_APPS, prefNew.getString(ForkFeatures.KEY_TV_APPS, ""));
-        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefNew.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
-        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, prefNew.getBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, false));
-        editor.putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.getUsbDongleVidPid(prefNew));
-        editor.apply();
-
-        // Cleanup
-        SharedPreferences.Editor prefNewEditor = prefNew.edit();
-        prefNewEditor.remove("safe_mode");
-        prefNewEditor.remove("hdmi");
-        prefNewEditor.remove("expert_mode");
-        prefNewEditor.remove("force_backlight_off");
-        prefNewEditor.remove("tasker_enabled");
-        prefNewEditor.remove(ForkFeatures.KEY_THEME_MODE);
-        prefNewEditor.remove(ForkFeatures.KEY_FULL_AUTO);
-        prefNewEditor.remove(ForkFeatures.KEY_IME_SWITCH);
-        prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_SWITCH);
-        prefNewEditor.remove(ForkFeatures.KEY_BLACK_AUTO);
-        prefNewEditor.remove(ForkFeatures.KEY_BLACK_MODE);
-        prefNewEditor.remove(ForkFeatures.KEY_AUDIO_OUTPUT);
-        prefNewEditor.remove(ForkFeatures.KEY_DISPLAY_TARGET);
-        prefNewEditor.remove(ForkFeatures.KEY_OVERSCAN_EXPAND);
-        prefNewEditor.remove(ForkFeatures.KEY_IME_TARGET);
-        prefNewEditor.remove(ForkFeatures.KEY_LAUNCHER_TARGET);
-        prefNewEditor.remove(ForkFeatures.KEY_TOUCH_GUARD);
-        prefNewEditor.remove(ForkFeatures.KEY_BLACK_FAILSAFE_HOURS);
-        prefNewEditor.remove(ForkFeatures.KEY_INPUT_OPT);
-        prefNewEditor.remove(ForkFeatures.KEY_POINTER_SPEED);
-        prefNewEditor.remove(ForkFeatures.KEY_CHARGE_LIMIT);
-        prefNewEditor.remove(ForkFeatures.KEY_AUTOLAUNCH_PKG);
-        prefNewEditor.remove(ForkFeatures.KEY_INPUT_TARGET);
-        prefNewEditor.remove(ForkFeatures.KEY_TV_SWITCH);
-        prefNewEditor.remove(ForkFeatures.KEY_TV_APPS);
-        prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE);
-        prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF);
-        prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE_VID_PID);
-        prefNewEditor.apply();
     }
 
     public void onExpertModeDialogPositiveClick(CheckBoxPreference checkBoxPreference) {
@@ -1606,7 +1472,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             if(checkBoxPreference != null)
                 checkBoxPreference.setChecked(true);
             if(getActivity() != null)
-                getPrefDraft(getActivity()).edit().putBoolean("expert_mode", true).apply();
+                U.getPrefMain(getActivity()).edit().putBoolean("expert_mode", true).apply();
             PrefRow pr = rowMap.get("expert_mode");
             if(pr != null && pr.toggle != null)
                 pr.toggle.setChecked(true);
@@ -1618,20 +1484,25 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         try {
             if(checkBoxPreference != null)
                 checkBoxPreference.setChecked(false);
-            if(getActivity() != null)
-                getPrefDraft(getActivity()).edit().putBoolean("safe_mode", false).apply();
+            Activity act = getActivity();
+            if(act != null) {
+                U.getPrefMain(act).edit().putBoolean("safe_mode", false).apply();
+                applySafeModeChange(act, false);
+            }
             PrefRow pr = rowMap.get("safe_mode");
             if(pr != null && pr.toggle != null)
                 pr.toggle.setChecked(false);
-            safeModePrefChanged();
         } catch (NullPointerException ignored) {}
     }
 
-    private void safeModePrefChanged() {
-        if(getActivity() == null)
+    private void applySafeModeChange(Activity act, boolean enabled) {
+        if(act == null)
             return;
-        SharedPreferences prefCurrent = U.getPrefCurrent(getActivity());
-        if(!prefCurrent.getBoolean("not_active", true) && !"quick_actions".equals(prefCurrent.getString("filename", "0")))
-            safeMode = true;
+        SharedPreferences prefCurrent = U.getPrefCurrent(act);
+        if(!prefCurrent.getBoolean("not_active", true) && !"quick_actions".equals(prefCurrent.getString("filename", "0"))) {
+            Intent serviceIntent = new Intent(act, SafeModeToggleService.class);
+            serviceIntent.putExtra("safe_mode", enabled);
+            U.startService(act, serviceIntent);
+        }
     }
 }

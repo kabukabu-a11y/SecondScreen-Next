@@ -336,7 +336,8 @@ public final class ForkFeatures {
         final Context appContext = context.getApplicationContext();
         final SharedPreferences prefsNow = U.getPrefMain(appContext);
         final String autolaunchPkg = prefsNow.getString(KEY_AUTOLAUNCH_PKG, "");
-        final boolean hasAutolaunch = autolaunchPkg != null && !autolaunchPkg.isEmpty() && displayId >= 0;
+        final boolean hasAutolaunch = autolaunchPkg != null && !autolaunchPkg.isEmpty()
+                && displayId > Display.DEFAULT_DISPLAY;
         final boolean autolaunchIsTvApp = hasAutolaunch
                 && prefsNow.getBoolean(KEY_TV_SWITCH, false)
                 && getTvApps(prefsNow).contains(autolaunchPkg);
@@ -383,22 +384,49 @@ public final class ForkFeatures {
     public static void onDisplayDisconnected(final Context context) {
         final Context appContext = context.getApplicationContext();
         // Launcher restore first, on its own priority thread (kabu.15).
-        if (U.getPrefMain(appContext).getBoolean(KEY_LAUNCHER_SWITCH, false))
+        // Restore whenever KEY_LAUNCHER_PREV was saved, even if the user
+        // turned off the switch while connected.
+        if (U.getPrefMain(appContext).getString(KEY_LAUNCHER_PREV, null) != null)
             LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, false));
-        runAsync(() -> {
-            SharedPreferences prefMain = U.getPrefMain(appContext);
-            // kabu.16: always run the (idempotent) restore. It used to run
-            // only when KEY_BLACK_ACTIVE was set, which missed panels left
-            // dark by a failed verify or an unsaved flag.
-            restoreBlackMode(appContext, false, "disconnect");
-            cancelTvNotification(appContext);
-            if (prefMain.getBoolean(KEY_IME_SWITCH, false))
-                switchIme(appContext, false);
-            applyOverscanExpand(appContext, false);
-            applyInputOptimization(appContext, false);
-            applyChargeLimit(appContext, false);
-            applyTvMode(appContext, false);
-        });
+        runAsync(() -> restoreDisconnectedStateSync(appContext, false));
+    }
+
+    public static boolean hasConnectionLeftovers(Context context) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        return blackModeNeedsRestore(context)
+                || hasOverscanExpandLeftover(context)
+                || prefMain.getString(KEY_IME_PREV, null) != null
+                || prefMain.getString(KEY_LAUNCHER_PREV, null) != null
+                || prefMain.getString(KEY_INPUT_SAVED, null) != null
+                || prefMain.getString(KEY_CHARGE_SAVED, null) != null
+                || prefMain.getBoolean(KEY_TV_ACTIVE, false);
+    }
+
+    public static void restoreDisconnectedStateIfLeftover(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        if (!hasConnectionLeftovers(appContext))
+            return;
+        DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
+        if (com.farmerbb.secondscreen.service.DisplayConnectionService.countExternalDisplays(dm) > 0)
+            return;
+        if (U.getPrefMain(appContext).getString(KEY_LAUNCHER_PREV, null) != null)
+            LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, false));
+        runAsync(() -> restoreDisconnectedStateSync(appContext, true));
+    }
+
+    // Idempotent restore of all connect-time changes; runs on EXECUTOR.
+    private static void restoreDisconnectedStateSync(Context appContext, boolean includeLauncher) {
+        restoreBlackMode(appContext, false, "disconnect");
+        cancelTvNotification(appContext);
+        if (includeLauncher && U.getPrefMain(appContext).getString(KEY_LAUNCHER_PREV, null) != null)
+            switchLauncher(appContext, false);
+        // Restore IME whenever KEY_IME_PREV was saved (even if switch was turned off mid-session).
+        switchIme(appContext, false);
+        applyOverscanExpand(appContext, false);
+        applyInputOptimization(appContext, false);
+        applyChargeLimit(appContext, false);
+        applyTvMode(appContext, false);
+        syncUsbDongle(appContext, false);
     }
 
     // Band fix: hide the status bar while an external display is connected.
@@ -416,6 +444,16 @@ public final class ForkFeatures {
             "status_bar_height_portrait",
             "status_bar_height_landscape",
     };
+    // kabu.26: clear DisplayCutout insets without painting a black bar.
+    // Unlike AOSP's noCutout emulation (which sets config_fillBuiltInDisplayCutout=true
+    // and paints a solid black bar across the top on Pixel), clearing the cutout
+    // spec while keeping fill=false makes SystemBarUtils.getStatusBarHeightForRotation()
+    // respect the 0dp status_bar_height* overlay instead of clamping up to safeInsetTop.
+    private static final String[][] CUTOUT_DISABLE_SPECS = {
+            {"cutout", "android:string/config_mainBuiltInDisplayCutout", "0x03", "''"},
+            {"cutout_approx", "android:string/config_mainBuiltInDisplayCutoutRectApproximation", "0x03", "''"},
+            {"cutout_fill", "android:bool/config_fillBuiltInDisplayCutout", "0x12", "0x0"},
+    };
     private static final String SB_OVERLAY_PREFIX = "SsnHideStatusBar_";
     private static final String NO_CUTOUT_OVERLAY =
             "com.android.internal.display.cutout.emulation.noCutout";
@@ -428,59 +466,137 @@ public final class ForkFeatures {
                 || prefMain.contains(KEY_NO_CUTOUT_WAS_ON);
     }
 
+    public static void applyOverscanExpandAsync(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> {
+            DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
+            boolean connected = com.farmerbb.secondscreen.service.DisplayConnectionService
+                    .countExternalDisplays(dm) > 0;
+            applyOverscanExpand(appContext, connected);
+        });
+    }
+
     public static void applyOverscanExpand(final Context context, boolean connected) {
         SharedPreferences prefMain = U.getPrefMain(context);
         String pref = prefMain.getString(KEY_OVERSCAN_EXPAND, "0");
         int value = 0;
         try { value = Integer.parseInt(pref); } catch (Exception ignored) {}
-        boolean hasLeftover = prefMain.getBoolean(KEY_SB_OVERLAY_APPLIED, false)
-                || prefMain.contains(KEY_NO_CUTOUT_WAS_ON);
+        boolean hasLeftover = hasOverscanExpandLeftover(context);
 
         if (connected && value > 0) {
-            int ok = 0;
+            ShellResult idRes = runRoot("id -u");
+            if (!idRes.ok() || !"0".equals(idRes.output.trim())) {
+                String msg = "root unavailable (" + idRes.output + ")";
+                Log.w(TAG, "overscan expand aborted: " + msg);
+                toastText(context, context.getString(R.string.fork_overscan_expand_failed, msg));
+                return;
+            }
             StringBuilder errors = new StringBuilder();
+            String listCache = queryOverlayList(false);
             for (String res : SB_HEIGHT_RES) {
                 String name = SB_OVERLAY_PREFIX + res;
                 // 0x05 = TYPE_DIMENSION, 0x00000001 = 0 in dp (complex unit DIP)
-                // The fabricated overlay's namespace depends on who ran the
-                // command (root here), so discover the real identifier from
-                // `cmd overlay list` instead of assuming com.android.shell.
                 ShellResult fab = runRoot("cmd overlay fabricate --target android --name " + name
                         + " android:dimen/" + res + " 0x05 0x00000001");
-                String identifier = findOverlayIdentifier(name);
-                ShellResult r = identifier != null
-                        ? runRoot("cmd overlay enable --user 0 " + identifier)
-                        : fab;
-                if (fab.ok() && identifier != null && r.ok()) ok++;
-                else errors.append(res).append(": fabricate=").append(fab.output)
-                        .append(" identifier=").append(identifier)
-                        .append(" enable=").append(r.output).append('\n');
-            }
-            if (ok > 0)
-                prefMain.edit().putBoolean(KEY_SB_OVERLAY_APPLIED, true).apply();
-            // kabu.23 fix: do NOT enable NO_CUTOUT_OVERLAY here. On Pixel,
-            // AOSP's "noCutout" emulation paints a solid black bar across the
-            // top cutout region and shifts the viewport downward, causing a
-            // black border at the top of the screen when connected to a TV.
-            // If an earlier build had turned it on (recorded as wasOn=false),
-            // disable it now so upgrading clears the stuck black bar.
-            disableNoCutoutIfAppEnabled(prefMain);
-            if (errors.length() > 0) Log.w(TAG, "status bar overlay errors:\n" + errors);
-            toastText(context, "ステータスバー非表示: 高さ " + ok + "/" + SB_HEIGHT_RES.length
-                    + (ok == 0 ? "（root を確認）" : ""));
-        } else if (value > 0 || hasLeftover) {
-            for (String res : SB_HEIGHT_RES) {
-                String identifier = findOverlayIdentifier(SB_OVERLAY_PREFIX + res);
+                if (!fab.ok() || isOverlayCommandError(fab)) {
+                    errors.append(res).append(": fabricate=").append(fab.output).append('\n');
+                }
+                String identifier = findOverlayIdentifier(name, listCache);
                 if (identifier == null) {
+                    listCache = queryOverlayList(false);
+                    identifier = findOverlayIdentifier(name, listCache);
+                }
+                if (identifier != null) {
+                    ShellResult r = runRoot("cmd overlay enable --user 0 " + identifier);
+                    if (isOverlayCommandError(r))
+                        errors.append(res).append(": enable=").append(r.output).append('\n');
+                } else {
+                    errors.append(res).append(": identifier not found after fabricate\n");
+                }
+            }
+            for (String[] spec : CUTOUT_DISABLE_SPECS) {
+                String name = SB_OVERLAY_PREFIX + spec[0];
+                ShellResult fab = runRoot("cmd overlay fabricate --target android --name " + name
+                        + " " + spec[1] + " " + spec[2] + " " + spec[3]);
+                if (!fab.ok() || isOverlayCommandError(fab)) {
+                    errors.append(spec[0]).append(": fabricate=").append(fab.output).append('\n');
                     continue;
                 }
+                String identifier = findOverlayIdentifier(name, listCache);
+                if (identifier == null) {
+                    listCache = queryOverlayList(false);
+                    identifier = findOverlayIdentifier(name, listCache);
+                }
+                if (identifier != null) {
+                    ShellResult r = runRoot("cmd overlay enable --user 0 " + identifier);
+                    if (isOverlayCommandError(r))
+                        errors.append(spec[0]).append(": enable=").append(r.output).append('\n');
+                } else {
+                    errors.append(spec[0]).append(": identifier not found\n");
+                }
+            }
+
+            // Verify actual enabled state in overlay manager rather than trusting fabricate exit=0.
+            String verifiedList = queryOverlayList(false);
+            int heightOk = 0;
+            for (String res : SB_HEIGHT_RES) {
+                if (isOverlayEnabledInList(verifiedList, SB_OVERLAY_PREFIX + res))
+                    heightOk++;
+            }
+            int cutoutOk = 0;
+            for (String[] spec : CUTOUT_DISABLE_SPECS) {
+                if (isOverlayEnabledInList(verifiedList, SB_OVERLAY_PREFIX + spec[0]))
+                    cutoutOk++;
+            }
+
+            if (heightOk > 0 || cutoutOk > 0)
+                prefMain.edit().putBoolean(KEY_SB_OVERLAY_APPLIED, true).commit();
+
+            // kabu.23 fix: NEVER enable NO_CUTOUT_OVERLAY here (causes black border on Pixel).
+            disableNoCutoutIfAppEnabled(prefMain);
+
+            if (errors.length() > 0)
+                Log.w(TAG, "status bar overlay errors:\n" + errors);
+            Log.i(TAG, "overscan expand applied: height=" + heightOk + "/" + SB_HEIGHT_RES.length
+                    + " cutout=" + cutoutOk + "/" + CUTOUT_DISABLE_SPECS.length);
+            if (heightOk == 0) {
+                String reason = errors.length() > 0
+                        ? summarizeFirstLine(errors.toString())
+                        : "enable not reflected";
+                toastText(context, context.getString(R.string.fork_overscan_expand_failed, reason));
+            } else {
+                String cutoutState = cutoutOk > 0 ? "0dp" : "unchanged";
+                toastText(context, context.getString(R.string.fork_overscan_expand_applied,
+                        heightOk, SB_HEIGHT_RES.length, cutoutState));
+            }
+        } else if (value > 0 || hasLeftover) {
+            String listCache = queryOverlayList(false);
+            StringBuilder errors = new StringBuilder();
+            List<String> names = new ArrayList<>();
+            for (String res : SB_HEIGHT_RES)
+                names.add(SB_OVERLAY_PREFIX + res);
+            for (String[] spec : CUTOUT_DISABLE_SPECS)
+                names.add(SB_OVERLAY_PREFIX + spec[0]);
+
+            for (String name : names) {
+                String identifier = findOverlayIdentifier(name, listCache);
+                if (identifier == null)
+                    continue;
                 ShellResult r = runRoot("cmd overlay disable --user 0 " + identifier);
-                if (!r.ok())
+                if (isOverlayCommandError(r)) {
+                    errors.append(identifier).append(": ").append(r.output).append('\n');
                     Log.w(TAG, "failed to disable overlay " + identifier
                             + " exit=" + r.exitCode + " out=" + r.output);
+                }
             }
             disableNoCutoutIfAppEnabled(prefMain);
-            prefMain.edit().remove(KEY_SB_OVERLAY_APPLIED).apply();
+            if (errors.length() == 0) {
+                prefMain.edit().remove(KEY_SB_OVERLAY_APPLIED).commit();
+                Log.i(TAG, "overscan expand overlays disabled");
+            } else {
+                toastText(context, context.getString(R.string.fork_overscan_expand_disable_failed,
+                        summarizeFirstLine(errors.toString())));
+            }
         }
     }
 
@@ -492,26 +608,77 @@ public final class ForkFeatures {
             return;
         if (!prefMain.getBoolean(KEY_NO_CUTOUT_WAS_ON, false)) {
             ShellResult r = runRoot("cmd overlay disable --user 0 " + NO_CUTOUT_OVERLAY);
-            if (!r.ok())
+            if (isOverlayCommandError(r))
                 Log.w(TAG, "failed to disable noCutout overlay: " + r.output);
         }
-        prefMain.edit().remove(KEY_NO_CUTOUT_WAS_ON).apply();
+        prefMain.edit().remove(KEY_NO_CUTOUT_WAS_ON).commit();
     }
 
-    // Finds the full identifier (e.g. "com.android.shell:SsnHideStatusBar_x"
-    // or "android:SsnHideStatusBar_x") of a fabricated overlay by parsing
-    // `cmd overlay list`. Returns null if not present. Blocking.
-    private static String findOverlayIdentifier(String name) {
+    private static String queryOverlayList(boolean androidOnly) {
         ShellResult list = runRoot("cmd overlay list --user 0 android");
-        if (!list.ok() && list.output.isEmpty())
-            list = runRoot("cmd overlay list --user 0");
-        for (String line : list.output.split("\n")) {
-            String token = line.trim()
-                    .replaceFirst("^\\[[x ]\\]\\s*", "").trim();
+        if (!androidOnly && (!list.ok() || list.output.trim().isEmpty()
+                || !list.output.contains(SB_OVERLAY_PREFIX))) {
+            ShellResult full = runRoot("cmd overlay list --user 0");
+            if (full.ok() && !full.output.trim().isEmpty())
+                return full.output;
+        }
+        return list.output != null ? list.output : "";
+    }
+
+    private static String stripOverlayPrefix(String line) {
+        return line.trim().replaceFirst("^(?:\\[[x ]\\]|---)\\s*", "").trim();
+    }
+
+    private static String findOverlayIdentifier(String name, String cachedList) {
+        String source = cachedList != null && !cachedList.isEmpty()
+                ? cachedList : queryOverlayList(false);
+        String found = findOverlayIdentifierFromText(source, name);
+        if (found != null)
+            return found;
+        ShellResult full = runRoot("cmd overlay list --user 0");
+        return findOverlayIdentifierFromText(full.output, name);
+    }
+
+    private static String findOverlayIdentifierFromText(String text, String name) {
+        if (text == null || text.isEmpty())
+            return null;
+        for (String line : text.split("\n")) {
+            String token = stripOverlayPrefix(line);
             if (token.equals(name) || token.endsWith(":" + name))
                 return token;
         }
         return null;
+    }
+
+    private static boolean isOverlayEnabledInList(String text, String name) {
+        if (text == null || text.isEmpty())
+            return false;
+        for (String line : text.split("\n")) {
+            String trimmed = line.trim();
+            if (!trimmed.startsWith("[x]"))
+                continue;
+            String token = stripOverlayPrefix(trimmed);
+            if (token.equals(name) || token.endsWith(":" + name))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean isOverlayCommandError(ShellResult r) {
+        if (r == null || !r.ok())
+            return true;
+        String out = r.output;
+        return out != null && (out.contains("Error")
+                || out.contains("Exception")
+                || out.contains("Permission denied")
+                || out.contains("Unknown"));
+    }
+
+    private static String summarizeFirstLine(String text) {
+        if (text == null || text.trim().isEmpty())
+            return "unknown error";
+        String first = text.trim().split("\n")[0].trim();
+        return first.length() > 80 ? first.substring(0, 80) + "..." : first;
     }
 
     // ------------------------------------------------------- audio output
@@ -638,7 +805,7 @@ public final class ForkFeatures {
             // Only save the previous IME once, so a duplicate connect event
             // does not overwrite it with the target IME.
             if (prefMain.getString(KEY_IME_PREV, null) == null && current != null)
-                prefMain.edit().putString(KEY_IME_PREV, current).apply();
+                prefMain.edit().putString(KEY_IME_PREV, current).commit();
             if (!applyIme(context, target))
                 toast(context, R.string.fork_ime_switch_failed);
         } else {
@@ -646,7 +813,7 @@ public final class ForkFeatures {
             if (prev == null)
                 return;
             if (applyIme(context, prev))
-                prefMain.edit().remove(KEY_IME_PREV).apply();
+                prefMain.edit().remove(KEY_IME_PREV).commit();
             else
                 toast(context, R.string.fork_ime_switch_failed);
         }
@@ -773,7 +940,7 @@ public final class ForkFeatures {
             if (current != null && current.getPackageName().equals(target.getPackageName()))
                 return;
             if (prefMain.getString(KEY_LAUNCHER_PREV, null) == null && current != null)
-                prefMain.edit().putString(KEY_LAUNCHER_PREV, current.flattenToString()).apply();
+                prefMain.edit().putString(KEY_LAUNCHER_PREV, current.flattenToString()).commit();
             if (!applyLauncher(context, target))
                 toast(context, R.string.fork_launcher_switch_failed);
         } else {
@@ -782,11 +949,11 @@ public final class ForkFeatures {
                 return;
             ComponentName prev = ComponentName.unflattenFromString(prevFlat);
             if (prev == null) {
-                prefMain.edit().remove(KEY_LAUNCHER_PREV).apply();
+                prefMain.edit().remove(KEY_LAUNCHER_PREV).commit();
                 return;
             }
             if (applyLauncher(context, prev))
-                prefMain.edit().remove(KEY_LAUNCHER_PREV).apply();
+                prefMain.edit().remove(KEY_LAUNCHER_PREV).commit();
             else
                 toast(context, R.string.fork_launcher_switch_failed);
         }
@@ -1312,7 +1479,7 @@ public final class ForkFeatures {
                         .append('=').append(get.output.trim());
                 runShell("settings put " + setting[0] + " " + setting[1] + " " + setting[2]);
             }
-            prefMain.edit().putString(KEY_INPUT_SAVED, saved.toString()).apply();
+            prefMain.edit().putString(KEY_INPUT_SAVED, saved.toString()).commit();
         } else {
             String saved = prefMain.getString(KEY_INPUT_SAVED, null);
             if (saved == null)
@@ -1330,7 +1497,7 @@ public final class ForkFeatures {
                 else
                     runShell("settings put " + ns + " " + key + " " + value);
             }
-            prefMain.edit().remove(KEY_INPUT_SAVED).apply();
+            prefMain.edit().remove(KEY_INPUT_SAVED).commit();
         }
     }
 
@@ -1362,7 +1529,7 @@ public final class ForkFeatures {
                     ShellResult check = runRoot("cat " + node[0]);
                     if (write.ok() && check.output.trim().startsWith(node[1])) {
                         prefMain.edit().putString(KEY_CHARGE_SAVED,
-                                node[0] + "=" + original).apply();
+                                node[0] + "=" + original).commit();
                         toastText(context, "充電上限を" + node[1] + "%に設定: " + node[0]);
                         return;
                     }
@@ -1381,7 +1548,7 @@ public final class ForkFeatures {
                     if (!r.ok())
                         Log.w(TAG, "charge limit restore failed: " + r.output);
                 }
-                prefMain.edit().remove(KEY_CHARGE_SAVED).apply();
+                prefMain.edit().remove(KEY_CHARGE_SAVED).commit();
             }
         } catch (Throwable t) {
             Log.w(TAG, "applyChargeLimit failed", t);
@@ -1395,6 +1562,7 @@ public final class ForkFeatures {
     // and supports TV-only apps via getLeanbackLaunchIntentForPackage().
     private static void autoLaunchAppNow(final Context context, final int displayId,
                                          final String pkg, final boolean forceStopFirst) {
+        String lastError = "";
         try {
             if (forceStopFirst) {
                 runRoot("setprop " + TV_FLAG_PROP + " 1");
@@ -1403,63 +1571,91 @@ public final class ForkFeatures {
                     runShell("am force-stop " + pkg);
                 // Allow ActivityManager to finish tearing down the old process
                 // before launching the fresh TV-UI instance.
-                try { Thread.sleep(150); } catch (InterruptedException e) {
+                try { Thread.sleep(250); } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
                 }
             }
             PackageManager pm = context.getPackageManager();
             Intent intent = pm.getLaunchIntentForPackage(pkg);
-            if (intent == null)
+            boolean leanback = false;
+            if (intent == null) {
                 intent = pm.getLeanbackLaunchIntentForPackage(pkg);
+                leanback = (intent != null);
+            }
             if (intent == null) {
                 Log.w(TAG, "auto-launch: no launch intent for " + pkg);
+                toastText(context, context.getString(R.string.fork_autolaunch_failed,
+                        pkg, "no launch intent"));
                 return;
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             ComponentName comp = intent.getComponent();
-            if (comp != null && (shizukuGranted() || Superuser.getInstance().available(false))) {
-                String cmd = "am start --display " + displayId
-                        + " -f 0x10200000 -n " + comp.flattenToShortString();
-                boolean tryRootOnRetry = false;
-                for (int attempt = 0; attempt < 2; attempt++) {
-                    if (attempt > 0) {
-                        try { Thread.sleep(400); } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            return;
-                        }
-                    }
-                    // On retry after a Shizuku exit-0 error output, explicitly
-                    // invoke root because runShell() only falls back on exit != 0.
-                    ShellResult r = tryRootOnRetry ? runRoot(cmd) : runShell(cmd);
-                    boolean failed = isAmStartFailure(r);
-                    if (!failed) {
-                        Log.i(TAG, "auto-launched (" + r.via + ", attempt " + (attempt + 1) + ") " + pkg + " on display " + displayId);
+            String category = leanback
+                    ? Intent.CATEGORY_LEANBACK_LAUNCHER : Intent.CATEGORY_LAUNCHER;
+            String targetArg = comp != null
+                    ? ("-n " + comp.flattenToShortString()) : ("-p " + pkg);
+
+            // kabu.26: always fire the first attempt immediately (0ms delay),
+            // do not gate on Superuser.available(false) cache, fall back from
+            // Shizuku to root immediately within the same attempt, and retry
+            // with short backoffs while the external DisplayContent settles.
+            final int[] retryDelaysMs = {0, 250, 500, 800};
+            boolean useClearTask = false;
+            for (int attempt = 0; attempt < retryDelaysMs.length; attempt++) {
+                if (retryDelaysMs[attempt] > 0) {
+                    try { Thread.sleep(retryDelaysMs[attempt]); } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
                         return;
                     }
-                    if ("shizuku".equals(r.via))
-                        tryRootOnRetry = true;
-                    Log.w(TAG, "auto-launch shell attempt " + (attempt + 1) + " failed (" + r.via + ": " + r.output + ")");
                 }
-                Log.w(TAG, "auto-launch shell failed after retry, trying startActivity");
+                if (getDisplay(context, displayId) == null) {
+                    Log.i(TAG, "auto-launch aborted: display " + displayId + " disconnected");
+                    return;
+                }
+                String flagsHex = useClearTask ? "0x10208000" : "0x10200000";
+                String cmd = "am start --user 0 --display " + displayId
+                        + " -a android.intent.action.MAIN -c " + category
+                        + " -f " + flagsHex + " " + targetArg;
+
+                ShellResult r = shizukuGranted() ? runShell(cmd) : runRoot(cmd);
+                if ("shizuku".equals(r.via) && (isAmStartFailure(r) || isAmStartTaskWarning(r))) {
+                    Log.w(TAG, "auto-launch shizuku attempt " + (attempt + 1)
+                            + " unsuccessful (" + r.output + "), retrying via root immediately");
+                    r = runRoot(cmd);
+                }
+
+                boolean failed = isAmStartFailure(r);
+                boolean taskWarning = isAmStartTaskWarning(r);
+                if (!failed && !taskWarning) {
+                    Log.i(TAG, "auto-launched (" + r.via + ", attempt " + (attempt + 1)
+                            + ") " + pkg + " on display " + displayId);
+                    return;
+                }
+                if (taskWarning) {
+                    // Existing task on built-in display prevented opening on external display;
+                    // retry with FLAG_ACTIVITY_CLEAR_TASK on next attempt.
+                    useClearTask = true;
+                }
+                lastError = r.via + ": " + summarizeFirstLine(r.output);
+                Log.w(TAG, "auto-launch attempt " + (attempt + 1) + " failed (" + lastError + ")");
             }
+
+            Log.w(TAG, "auto-launch shell failed after retries, trying startActivity fallback");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchDisplayId(displayId);
-                if (Build.VERSION.SDK_INT >= 34) {
-                    try {
-                        ActivityOptions.class
-                                .getMethod("setPendingIntentBackgroundActivityStartMode", int.class)
-                                .invoke(options, 1 /* MODE_BACKGROUND_ACTIVITY_START_ALLOWED */);
-                    } catch (Throwable ignored) {}
-                }
+                if (useClearTask)
+                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 context.startActivity(intent, options.toBundle());
             } else {
                 context.startActivity(intent);
             }
-            Log.i(TAG, "auto-launched " + pkg + " on display " + displayId);
+            Log.i(TAG, "auto-launched via startActivity fallback: " + pkg + " on display " + displayId);
         } catch (Throwable t) {
-            Log.w(TAG, "auto-launch failed for " + pkg, t);
+            String msg = lastError.isEmpty() ? t.getClass().getSimpleName() : lastError;
+            Log.w(TAG, "auto-launch failed for " + pkg + " (" + msg + ")", t);
+            toastText(context, context.getString(R.string.fork_autolaunch_failed, pkg, msg));
         }
     }
 
@@ -1471,7 +1667,14 @@ public final class ForkFeatures {
                 || out.contains("Exception")
                 || out.contains("Permission Denial")
                 || out.contains("does not exist")
-                || out.contains("Unable to resolve"));
+                || out.contains("Unable to resolve")
+                || out.contains("not allowed")
+                || out.contains("Cannot start"));
+    }
+
+    private static boolean isAmStartTaskWarning(ShellResult r) {
+        return r != null && r.output != null
+                && r.output.contains("Warning: Activity not started");
     }
 
     // -------------------------------------- kabu.16: remote (mouse) input
@@ -1724,6 +1927,7 @@ public final class ForkFeatures {
             Log.w(TAG, "black watchdog: no external display, restoring panel");
             boolean restored = restoreBlackMode(context, false, "watchdog");
             if (restored && !blackModeNeedsRestore(context)) {
+                restoreDisconnectedStateSync(context, true);
                 cancelTvNotification(context);
             } else {
                 // Keep stuck recovery notification and ensure retry on next tick.

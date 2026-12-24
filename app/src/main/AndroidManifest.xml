@@ -66,6 +66,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
         <package android:name="com.farmerbb.secondscreen.support" />
         <package android:name="com.farmerbb.taskbar" />
         <package android:name="com.farmerbb.taskbar.paid" />
