@@ -132,16 +132,27 @@ public final class ProfileListFragment extends Fragment {
             return;
         UiStyle.Palette pal = UiStyle.palette(act);
 
+        boolean tvUi = UiStyle.isTvUi(act);
         View card = root.findViewById(R.id.statusActionCard);
         if (card != null)
             UiStyle.animateCardEnter(card, 0);
 
+        TextView displayTv = root.findViewById(R.id.statusDisplayText);
+        if (tvUi && displayTv != null)
+            displayTv.setTextSize(20f);
+
         Button quickBtn = root.findViewById(R.id.btnQuickActions);
         if (quickBtn != null) {
             quickBtn.setTextColor(pal.onPrimary);
-            quickBtn.setBackground(UiStyle.rippleBg(act, pal.primary, 20f, 0,
+            quickBtn.setBackground(UiStyle.focusableRippleBg(act, pal.primary, 20f, 0,
+                    pal.onPrimaryContainer, UiStyle.blend(pal.primary, Color.BLACK, 0.14f),
                     UiStyle.alpha(Color.WHITE, 55)));
+            if (tvUi) {
+                quickBtn.setTextSize(16f);
+                quickBtn.getLayoutParams().height = UiStyle.dp(act, 54);
+            }
             UiStyle.attachPressScale(quickBtn);
+            UiStyle.attachFocusScale(quickBtn);
             quickBtn.setOnClickListener(v -> ModernQuickActionsDialog.show(act, () -> {
                 if (getView() != null) {
                     listProfiles();
@@ -153,9 +164,14 @@ public final class ProfileListFragment extends Fragment {
         Button blackBtn = root.findViewById(R.id.btnQuickBlack);
         if (blackBtn != null) {
             blackBtn.setTextColor(pal.onPrimaryContainer);
-            blackBtn.setBackground(UiStyle.rippleBg(act, pal.primaryContainer, 20f,
-                    UiStyle.alpha(pal.primary, 90), UiStyle.alpha(pal.primary, 40)));
+            blackBtn.setBackground(UiStyle.focusableCardBg(act, pal, pal.primaryContainer,
+                    20f, UiStyle.alpha(pal.primary, 90)));
+            if (tvUi) {
+                blackBtn.setTextSize(15f);
+                blackBtn.getLayoutParams().height = UiStyle.dp(act, 54);
+            }
             UiStyle.attachPressScale(blackBtn);
+            UiStyle.attachFocusScale(blackBtn);
             blackBtn.setOnClickListener(v -> {
                 if (ForkFeatures.blackModeNeedsRestore(act)) {
                     // Turning off / recovering: never gate this behind a dialog.
@@ -180,9 +196,16 @@ public final class ProfileListFragment extends Fragment {
         Button turnOffBtn = root.findViewById(R.id.btnQuickTurnOff);
         if (turnOffBtn != null) {
             turnOffBtn.setTextColor(pal.danger);
-            turnOffBtn.setBackground(UiStyle.rippleBg(act, pal.cardAlt, 20f,
-                    UiStyle.alpha(pal.danger, 110), UiStyle.alpha(pal.danger, 36)));
+            turnOffBtn.setBackground(UiStyle.focusableRippleBg(act, pal.cardAlt, 20f,
+                    UiStyle.alpha(pal.danger, 110), pal.danger,
+                    UiStyle.blend(pal.cardAlt, pal.danger, 0.16f),
+                    UiStyle.alpha(pal.danger, 36)));
+            if (tvUi) {
+                turnOffBtn.setTextSize(15f);
+                turnOffBtn.getLayoutParams().height = UiStyle.dp(act, 54);
+            }
             UiStyle.attachPressScale(turnOffBtn);
+            UiStyle.attachFocusScale(turnOffBtn);
             turnOffBtn.setOnClickListener(v -> {
                 QuickActionsEngine.runResetSettings(act);
                 uiHandler.postDelayed(() -> {
@@ -331,8 +354,8 @@ public final class ProfileListFragment extends Fragment {
                     : getString(R.string.ui_quick_black_needs_display));
             if (canToggle) {
                 blackBtn.setTextColor(pal.onPrimaryContainer);
-                blackBtn.setBackground(UiStyle.rippleBg(act, pal.primaryContainer, 20f,
-                        UiStyle.alpha(pal.primary, 90), UiStyle.alpha(pal.primary, 40)));
+                blackBtn.setBackground(UiStyle.focusableCardBg(act, pal, pal.primaryContainer,
+                        20f, UiStyle.alpha(pal.primary, 90)));
                 blackBtn.setAlpha(1f);
             } else {
                 // Clearly disabled: muted surface + secondary text (the old
@@ -413,7 +436,9 @@ public final class ProfileListFragment extends Fragment {
                 : getActivity().findViewById(R.id.button_floating_action);
         if (floatingActionButton != null) {
             floatingActionButton.setImageResource(R.drawable.ic_action_new);
+            floatingActionButton.setFocusable(true);
             UiStyle.attachPressScale(floatingActionButton);
+            UiStyle.attachFocusScale(floatingActionButton);
             View main = getActivity().findViewById(R.id.layoutMain);
             if (main != null && "main-layout-large".equals(main.getTag()) && getId() == R.id.profileList) {
                 floatingActionButton.hide();
@@ -485,6 +510,8 @@ public final class ProfileListFragment extends Fragment {
             SharedPreferences prefCurrent = listener.getPrefCurrent();
             String activeFilename = resolveActiveFilename(prefCurrent);
             LayoutInflater inflater = LayoutInflater.from(act);
+            boolean tvUi = UiStyle.isTvUi(act);
+            View firstCard = null;
 
             for (int i = 0; i < numOfFiles; i++) {
                 final String filename = profileList[0][i];
@@ -493,10 +520,18 @@ public final class ProfileListFragment extends Fragment {
 
                 View card = inflater.inflate(R.layout.row_layout, container, false);
                 TextView profileTitle = card.findViewById(R.id.profileTitle);
+                TextView profileSubtitle = card.findViewById(R.id.profileSubtitle);
                 TextView initial = card.findViewById(R.id.profileInitial);
                 TextView activeBadge = card.findViewById(R.id.profileActiveBadge);
 
                 profileTitle.setText(title);
+                if (tvUi) {
+                    profileTitle.setTextSize(18.5f);
+                    if (profileSubtitle != null)
+                        profileSubtitle.setTextSize(13.5f);
+                    int pad = UiStyle.dp(act, 18);
+                    card.setPadding(pad, pad, pad, pad);
+                }
                 if (initial != null) {
                     String ch = (title != null && !title.isEmpty())
                             ? title.substring(0, 1).toUpperCase(Locale.getDefault())
@@ -506,10 +541,12 @@ public final class ProfileListFragment extends Fragment {
                 if (activeBadge != null)
                     activeBadge.setVisibility(isActive ? View.VISIBLE : View.GONE);
                 card.setActivated(isActive);
+                card.setFocusable(true);
+                card.setFocusableInTouchMode(false);
 
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.bottomMargin = UiStyle.dp(act, 10);
+                lp.bottomMargin = UiStyle.dp(act, tvUi ? 12 : 10);
                 card.setLayoutParams(lp);
 
                 card.setOnClickListener(v -> {
@@ -525,11 +562,24 @@ public final class ProfileListFragment extends Fragment {
                 });
 
                 UiStyle.attachPressScale(card);
+                UiStyle.attachFocusScale(card);
                 UiStyle.animateCardEnter(card, i);
                 container.addView(card);
+                if (firstCard == null)
+                    firstCard = card;
+            }
+
+            if (tvUi && firstCard != null && root.findFocus() == null) {
+                final View targetFocus = firstCard;
+                targetFocus.post(targetFocus::requestFocus);
             }
 
             initHelperText(helper, prefCurrent);
+        }
+        if (profileList == null && UiStyle.isTvUi(act) && root.findFocus() == null) {
+            View quickBtn = root.findViewById(R.id.btnQuickActions);
+            if (quickBtn != null)
+                quickBtn.post(quickBtn::requestFocus);
         }
 
         // Preserve 10-tap debug mode toggle on helper banner

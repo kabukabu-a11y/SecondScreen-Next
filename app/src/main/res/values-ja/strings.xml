@@ -402,7 +402,7 @@
     <string name="ui_nav_about">情報</string>
     <string name="ui_expand_hint">見出しをタップして開閉</string>
     <string name="ui_no_extra_options">追加オプションなし</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.26</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.27</string>
     <string name="ui_profile_long_press_hint">タップで詳細 · 長押しで編集</string>
 
     <!-- kabu.24 UI structure & information screen strings -->
@@ -449,4 +449,27 @@
     <string name="fork_overscan_expand_failed">ステータスバー非表示に失敗: %1$s</string>
     <string name="fork_overscan_expand_disable_failed">ステータスバー復元に失敗: %1$s</string>
     <string name="fork_autolaunch_failed">自動起動に失敗: %1$s（%2$s）</string>
+    <string name="fork_autolaunch_reason_no_intent">起動可能な画面が見つかりません</string>
+    <string name="fork_autolaunch_reason_permission">Shizuku または root 権限がありません</string>
+    <string name="fork_autolaunch_reason_not_found">アプリまたは起動対象が見つかりません</string>
+    <string name="fork_autolaunch_reason_blocked">バックグラウンド起動が制限されました</string>
+    <string name="fork_autolaunch_reason_existing_task">別画面で起動中のため外部画面に開けません</string>
+    <string name="fork_autolaunch_reason_unknown">起動できませんでした</string>
+    <string name="fork_black_delay_title">本体画面をオフにするまでの時間</string>
+    <string-array name="fork_black_delay_entries">
+        <item>即時</item>
+        <item>3秒後</item>
+        <item>5秒後</item>
+        <item>10秒後</item>
+        <item>30秒後</item>
+        <item>しない</item>
+    </string-array>
+    <string-array name="fork_black_delay_values">
+        <item>0</item>
+        <item>3</item>
+        <item>5</item>
+        <item>10</item>
+        <item>30</item>
+        <item>-1</item>
+    </string-array>
 </resources>

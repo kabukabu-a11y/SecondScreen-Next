@@ -120,11 +120,12 @@ public final class ModernAppPickerDialog {
         final Handler mainHandler = new Handler(Looper.getMainLooper());
         final PackageManager pm = context.getPackageManager();
 
+        final boolean tvUi = UiStyle.isTvUi(context);
         LinearLayout sheet = new LinearLayout(context);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setBackground(UiStyle.roundBg(context, pal.card, 28, UiStyle.alpha(pal.outline, 90)));
-        int p20 = UiStyle.dp(context, 20);
-        int p16 = UiStyle.dp(context, 16);
+        int p20 = UiStyle.dp(context, tvUi ? 24 : 20);
+        int p16 = UiStyle.dp(context, tvUi ? 20 : 16);
         int p12 = UiStyle.dp(context, 12);
         sheet.setPadding(p20, UiStyle.dp(context, 12), p20, p16);
 
@@ -143,14 +144,14 @@ public final class ModernAppPickerDialog {
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView titleView = new TextView(context);
         titleView.setText(title);
-        titleView.setTextSize(19f);
+        titleView.setTextSize(tvUi ? 21f : 19f);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setTextColor(pal.text);
         headerRow.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final TextView countBadge = new TextView(context);
-        countBadge.setTextSize(12f);
+        countBadge.setTextSize(tvUi ? 14f : 12f);
         countBadge.setTypeface(Typeface.DEFAULT_BOLD);
         countBadge.setTextColor(pal.onPrimaryContainer);
         countBadge.setBackground(UiStyle.roundBg(context, pal.primaryContainer, 24, 0));
@@ -183,7 +184,7 @@ public final class ModernAppPickerDialog {
         searchInput.setHint(R.string.ui_search_hint);
         searchInput.setHintTextColor(pal.textSub);
         searchInput.setTextColor(pal.text);
-        searchInput.setTextSize(15f);
+        searchInput.setTextSize(tvUi ? 17f : 15f);
         searchInput.setBackground(null);
         searchInput.setSingleLine(true);
         searchInput.setPadding(UiStyle.dp(context, 10), UiStyle.dp(context, 8),
@@ -194,6 +195,9 @@ public final class ModernAppPickerDialog {
         final ImageView clearBtn = new ImageView(context);
         clearBtn.setImageResource(R.drawable.ic_close_modern);
         clearBtn.setColorFilter(pal.textSub);
+        clearBtn.setFocusable(true);
+        clearBtn.setFocusableInTouchMode(false);
+        clearBtn.setBackground(UiStyle.focusableCardBg(context, pal, Color.TRANSPARENT, 16, 0));
         clearBtn.setVisibility(View.GONE);
         clearBtn.setPadding(UiStyle.dp(context, 6), UiStyle.dp(context, 6),
                 UiStyle.dp(context, 6), UiStyle.dp(context, 6));
@@ -235,7 +239,7 @@ public final class ModernAppPickerDialog {
         final TextView emptyView = new TextView(context);
         emptyView.setText(R.string.ui_no_matches);
         emptyView.setTextColor(pal.textSub);
-        emptyView.setTextSize(14f);
+        emptyView.setTextSize(tvUi ? 16.5f : 14f);
         emptyView.setGravity(Gravity.CENTER);
         emptyView.setPadding(0, UiStyle.dp(context, 28), 0, UiStyle.dp(context, 28));
         emptyView.setVisibility(View.GONE);
@@ -244,10 +248,13 @@ public final class ModernAppPickerDialog {
         final RecyclerView recycler = new RecyclerView(context);
         recycler.setLayoutManager(new LinearLayoutManager(context));
         recycler.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        recycler.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         DisplayMetrics dm = context.getResources().getDisplayMetrics();
-        int listHeight = Math.min(UiStyle.dp(context, 420), (int) (dm.heightPixels * 0.50f));
+        int listHeight = tvUi
+                ? Math.min(UiStyle.dp(context, 520), (int) (dm.heightPixels * 0.60f))
+                : Math.min(UiStyle.dp(context, 420), (int) (dm.heightPixels * 0.50f));
         final PickerAdapter adapter = new PickerAdapter(
-                context, pal, multi, selectedSet, pm, iconCache, iconExecutor, mainHandler,
+                context, pal, tvUi, multi, selectedSet, pm, iconCache, iconExecutor, mainHandler,
                 item -> {
                     if (multi) {
                         if (selectedSet.contains(item.id))
@@ -362,14 +369,16 @@ public final class ModernAppPickerDialog {
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             int swDp = context.getResources().getConfiguration().smallestScreenWidthDp;
-            int width = swDp >= 600
-                    ? Math.min(UiStyle.dp(context, 560), (int) (dm.widthPixels * 0.85f))
-                    : (int) (dm.widthPixels * 0.94f);
+            int width = tvUi
+                    ? Math.min(UiStyle.dp(context, 680), (int) (dm.widthPixels * 0.88f))
+                    : (swDp >= 600
+                        ? Math.min(UiStyle.dp(context, 560), (int) (dm.widthPixels * 0.85f))
+                        : (int) (dm.widthPixels * 0.94f));
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.width = width;
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            lp.y = UiStyle.dp(context, 16);
+            lp.gravity = (tvUi ? Gravity.CENTER : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL;
+            lp.y = tvUi ? 0 : UiStyle.dp(context, 16);
             w.setAttributes(lp);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
@@ -378,6 +387,19 @@ public final class ModernAppPickerDialog {
         sheet.setAlpha(0f);
         sheet.setTranslationY(UiStyle.dp(context, 28));
         dialog.show();
+        if (tvUi) {
+            recycler.post(() -> {
+                if (adapter.getItemCount() > 0) {
+                    RecyclerView.ViewHolder vh = recycler.findViewHolderForAdapterPosition(0);
+                    if (vh != null)
+                        vh.itemView.requestFocus();
+                    else
+                        recycler.requestFocus();
+                } else {
+                    cancelBtn.requestFocus();
+                }
+            });
+        }
         sheet.animate()
                 .alpha(1f)
                 .translationY(0f)
@@ -389,11 +411,14 @@ public final class ModernAppPickerDialog {
     private static TextView makeChip(Context context, UiStyle.Palette pal, String text, boolean active) {
         TextView chip = new TextView(context);
         chip.setText(text);
-        chip.setTextSize(12.5f);
+        chip.setTextSize(UiStyle.isTvUi(context) ? 14.5f : 12.5f);
+        chip.setFocusable(true);
+        chip.setFocusableInTouchMode(false);
         chip.setPadding(UiStyle.dp(context, 12), UiStyle.dp(context, 6),
                 UiStyle.dp(context, 12), UiStyle.dp(context, 6));
         styleChip(context, pal, chip, active);
         UiStyle.attachPressScale(chip);
+        UiStyle.attachFocusScale(chip);
         return chip;
     }
 
@@ -401,36 +426,39 @@ public final class ModernAppPickerDialog {
         if (active) {
             chip.setTypeface(Typeface.DEFAULT_BOLD);
             chip.setTextColor(pal.onPrimaryContainer);
-            chip.setBackground(UiStyle.rippleBg(context, pal.primaryContainer, 20, 0,
-                    UiStyle.alpha(pal.primary, 40)));
+            chip.setBackground(UiStyle.focusableCardBg(context, pal, pal.primaryContainer, 20, 0));
         } else {
             chip.setTypeface(Typeface.DEFAULT);
             chip.setTextColor(pal.textSub);
-            chip.setBackground(UiStyle.rippleBg(context, pal.cardAlt, 20,
-                    UiStyle.alpha(pal.outline, 80), UiStyle.alpha(pal.primary, 36)));
+            chip.setBackground(UiStyle.focusableCardBg(context, pal, pal.cardAlt, 20,
+                    UiStyle.alpha(pal.outline, 80)));
         }
     }
 
     private static Button makeDialogButton(Context context, UiStyle.Palette pal, String text, boolean primary) {
+        boolean tvUi = UiStyle.isTvUi(context);
         Button b = new Button(context);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextSize(14.5f);
+        b.setTextSize(tvUi ? 16.5f : 14.5f);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setStateListAnimator(null);
-        b.setMinHeight(UiStyle.dp(context, 44));
-        b.setMinimumHeight(UiStyle.dp(context, 44));
+        int minH = UiStyle.dp(context, tvUi ? 50 : 44);
+        b.setMinHeight(minH);
+        b.setMinimumHeight(minH);
         b.setPadding(UiStyle.dp(context, 20), 0, UiStyle.dp(context, 20), 0);
         if (primary) {
             b.setTextColor(pal.onPrimary);
-            b.setBackground(UiStyle.rippleBg(context, pal.primary, 16, 0,
+            b.setBackground(UiStyle.focusableRippleBg(context, pal.primary, 16, 0,
+                    pal.onPrimaryContainer, UiStyle.blend(pal.primary, Color.BLACK, 0.14f),
                     UiStyle.alpha(Color.WHITE, 64)));
         } else {
             b.setTextColor(pal.primary);
-            b.setBackground(UiStyle.rippleBg(context, Color.TRANSPARENT, 16,
-                    UiStyle.alpha(pal.outline, 130), UiStyle.alpha(pal.primary, 40)));
+            b.setBackground(UiStyle.focusableCardBg(context, pal, Color.TRANSPARENT, 16,
+                    UiStyle.alpha(pal.outline, 130)));
         }
         UiStyle.attachPressScale(b);
+        UiStyle.attachFocusScale(b);
         return b;
     }
 
@@ -441,6 +469,7 @@ public final class ModernAppPickerDialog {
 
         private final Context context;
         private final UiStyle.Palette pal;
+        private final boolean tvUi;
         private final boolean multi;
         private final Set<String> selected;
         private final PackageManager pm;
@@ -451,11 +480,12 @@ public final class ModernAppPickerDialog {
         private final List<Item> items = new ArrayList<>();
         private int lastAnimatedPos = -1;
 
-        PickerAdapter(Context context, UiStyle.Palette pal, boolean multi, Set<String> selected,
-                      PackageManager pm, LruCache<String, Drawable> iconCache,
+        PickerAdapter(Context context, UiStyle.Palette pal, boolean tvUi, boolean multi,
+                      Set<String> selected, PackageManager pm, LruCache<String, Drawable> iconCache,
                       ExecutorService iconExecutor, Handler mainHandler, OnRowClick listener) {
             this.context = context;
             this.pal = pal;
+            this.tvUi = tvUi;
             this.multi = multi;
             this.selected = selected;
             this.pm = pm;
@@ -478,18 +508,21 @@ public final class ModernAppPickerDialog {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setFocusable(true);
+            row.setFocusableInTouchMode(false);
             RecyclerView.LayoutParams rowLp = new RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowLp.bottomMargin = UiStyle.dp(context, 8);
+            rowLp.bottomMargin = UiStyle.dp(context, tvUi ? 10 : 8);
             row.setLayoutParams(rowLp);
-            row.setPadding(UiStyle.dp(context, 12), UiStyle.dp(context, 10),
-                    UiStyle.dp(context, 12), UiStyle.dp(context, 10));
+            int hp = UiStyle.dp(context, tvUi ? 16 : 12);
+            int vp = UiStyle.dp(context, tvUi ? 13 : 10);
+            row.setPadding(hp, vp, hp, vp);
 
             ImageView icon = new ImageView(context);
             icon.setBackground(UiStyle.roundBg(context, pal.cardAlt, 12, 0));
             icon.setClipToOutline(true);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int iconSize = UiStyle.dp(context, 40);
+            int iconSize = UiStyle.dp(context, tvUi ? 48 : 40);
             row.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
 
             LinearLayout texts = new LinearLayout(context);
@@ -497,14 +530,14 @@ public final class ModernAppPickerDialog {
             texts.setPadding(UiStyle.dp(context, 12), 0, UiStyle.dp(context, 8), 0);
 
             TextView title = new TextView(context);
-            title.setTextSize(15f);
+            title.setTextSize(tvUi ? 17.5f : 15f);
             title.setTypeface(Typeface.DEFAULT_BOLD);
             title.setMaxLines(1);
             title.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(title);
 
             TextView sub = new TextView(context);
-            sub.setTextSize(11.5f);
+            sub.setTextSize(tvUi ? 13.5f : 11.5f);
             sub.setMaxLines(1);
             sub.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(sub);
@@ -515,10 +548,11 @@ public final class ModernAppPickerDialog {
             ImageView check = new ImageView(context);
             check.setImageResource(R.drawable.ic_check_circle_modern);
             check.setColorFilter(pal.primary);
-            int checkSize = UiStyle.dp(context, 22);
+            int checkSize = UiStyle.dp(context, tvUi ? 24 : 22);
             row.addView(check, new LinearLayout.LayoutParams(checkSize, checkSize));
 
             UiStyle.attachPressScale(row);
+            UiStyle.attachFocusScale(row);
             return new VH(row, icon, title, sub, check);
         }
 
@@ -537,12 +571,11 @@ public final class ModernAppPickerDialog {
                 h.sub.setTextColor(isSel ? UiStyle.alpha(pal.onPrimaryContainer, 190) : pal.textSub);
             }
 
-            h.row.setBackground(UiStyle.rippleBg(
-                    context,
+            h.row.setBackground(UiStyle.focusableCardBg(
+                    context, pal,
                     isSel ? pal.primaryContainer : pal.cardAlt,
                     16,
-                    isSel ? UiStyle.alpha(pal.primary, 130) : 0,
-                    UiStyle.alpha(pal.primary, 40)));
+                    isSel ? UiStyle.alpha(pal.primary, 130) : 0));
             h.check.setVisibility(isSel ? View.VISIBLE : View.INVISIBLE);
 
             // Async icon load with cache + tag guard against recycle flicker

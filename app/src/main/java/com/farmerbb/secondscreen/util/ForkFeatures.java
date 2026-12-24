@@ -117,6 +117,20 @@ public final class ForkFeatures {
     // read it yet; see applyTvMode().
     public static final String TV_FLAG_PROP = "debug.kabu.forcetv";
 
+    // kabu.27: delay before turning off built-in screen on connect
+    // ("0" = immediate, "3"/"5"/"10"/"30" = seconds, "-1" = do not turn off)
+    public static final String KEY_BLACK_DELAY_SEC = "fork_black_delay_sec";
+
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final java.util.concurrent.atomic.AtomicLong BLACK_DELAY_GEN =
+            new java.util.concurrent.atomic.AtomicLong(0L);
+    private static final Object BLACK_DELAY_LOCK = new Object();
+    private static Runnable pendingBlackDelayTask;
+
+    private static final Object AUTOLAUNCH_TOAST_LOCK = new Object();
+    private static String lastAutoLaunchToastKey = "";
+    private static long lastAutoLaunchToastMs = 0L;
+
     private ForkFeatures() {}
 
     // ---------------------------------------------------------------- shell
@@ -366,10 +380,7 @@ public final class ForkFeatures {
             syncUsbDongle(appContext, false);
             updateTvNotification(appContext);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
-                if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
-                    setBlackMode(appContext, true, false);
-                else
-                    startBlackClock(appContext);
+                scheduleAutoBlack(appContext, displayId, prefMain);
             }
             // kabu.16: remote (mouse) input target: hand key focus to the
             // external display unless an auto-launched app already takes it.
@@ -383,6 +394,7 @@ public final class ForkFeatures {
     // Called when the external display has been disconnected.
     public static void onDisplayDisconnected(final Context context) {
         final Context appContext = context.getApplicationContext();
+        cancelPendingBlackDelay("disconnect");
         // Launcher restore first, on its own priority thread (kabu.15).
         // Restore whenever KEY_LAUNCHER_PREV was saved, even if the user
         // turned off the switch while connected.
@@ -409,6 +421,7 @@ public final class ForkFeatures {
         DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
         if (com.farmerbb.secondscreen.service.DisplayConnectionService.countExternalDisplays(dm) > 0)
             return;
+        cancelPendingBlackDelay("leftover");
         if (U.getPrefMain(appContext).getString(KEY_LAUNCHER_PREV, null) != null)
             LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, false));
         runAsync(() -> restoreDisconnectedStateSync(appContext, true));
@@ -416,6 +429,7 @@ public final class ForkFeatures {
 
     // Idempotent restore of all connect-time changes; runs on EXECUTOR.
     private static void restoreDisconnectedStateSync(Context appContext, boolean includeLauncher) {
+        cancelPendingBlackDelay("restore-sync");
         restoreBlackMode(appContext, false, "disconnect");
         cancelTvNotification(appContext);
         if (includeLauncher && U.getPrefMain(appContext).getString(KEY_LAUNCHER_PREV, null) != null)
@@ -961,9 +975,103 @@ public final class ForkFeatures {
 
     // --------------------------------------------------------- black clock
 
+    // kabu.27: parse black-screen delay option ("0" = immediate, "-1" = never).
+    public static int getBlackDelaySeconds(SharedPreferences prefs) {
+        if (prefs == null)
+            return 0;
+        String raw = prefs.getString(KEY_BLACK_DELAY_SEC, "0");
+        if (raw == null || raw.isEmpty())
+            return 0;
+        try {
+            int val = Integer.parseInt(raw.trim());
+            if (val < 0)
+                return -1;
+            return Math.min(val, 300);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    // Cancels any pending delayed black-screen activation and advances the
+    // generation token so an already-posted callback becomes a no-op.
+    public static void cancelPendingBlackDelay(String reason) {
+        long gen = BLACK_DELAY_GEN.incrementAndGet();
+        synchronized (BLACK_DELAY_LOCK) {
+            if (pendingBlackDelayTask != null) {
+                MAIN_HANDLER.removeCallbacks(pendingBlackDelayTask);
+                pendingBlackDelayTask = null;
+                Log.i(TAG, "cancelled pending black delay (" + reason + ", gen=" + gen + ")");
+            }
+        }
+    }
+
+    private static void scheduleAutoBlack(final Context appContext, final int displayId,
+                                          SharedPreferences prefs) {
+        int delaySec = getBlackDelaySeconds(prefs);
+        if (delaySec < 0) {
+            cancelPendingBlackDelay("delay-disabled");
+            Log.i(TAG, "auto black skipped (delay option set to never)");
+            return;
+        }
+        final String mode = prefs.getString(KEY_BLACK_MODE, "clock");
+        if (delaySec == 0) {
+            cancelPendingBlackDelay("immediate");
+            if ("panel".equals(mode))
+                setBlackModeInternal(appContext, true, false);
+            else
+                launchBlackClockInternal(appContext);
+            return;
+        }
+        cancelPendingBlackDelay("reschedule");
+        final long gen = BLACK_DELAY_GEN.get();
+        final Runnable trigger = () -> {
+            synchronized (BLACK_DELAY_LOCK) {
+                pendingBlackDelayTask = null;
+            }
+            if (BLACK_DELAY_GEN.get() != gen)
+                return;
+            runAsync(() -> {
+                if (BLACK_DELAY_GEN.get() != gen)
+                    return;
+                DisplayManager dm = (DisplayManager)
+                        appContext.getSystemService(Context.DISPLAY_SERVICE);
+                if (com.farmerbb.secondscreen.service.DisplayConnectionService
+                        .countExternalDisplays(dm) == 0) {
+                    Log.i(TAG, "delayed auto black aborted: no external display");
+                    return;
+                }
+                SharedPreferences latest = U.getPrefMain(appContext);
+                if (!latest.getBoolean(KEY_BLACK_AUTO, false)
+                        || getBlackDelaySeconds(latest) < 0) {
+                    Log.i(TAG, "delayed auto black aborted: setting changed");
+                    return;
+                }
+                if (blackModeNeedsRestore(appContext)) {
+                    Log.i(TAG, "delayed auto black aborted: already active");
+                    return;
+                }
+                String latestMode = latest.getString(KEY_BLACK_MODE, "clock");
+                if ("panel".equals(latestMode))
+                    setBlackModeInternal(appContext, true, false);
+                else
+                    launchBlackClockInternal(appContext);
+            });
+        };
+        synchronized (BLACK_DELAY_LOCK) {
+            pendingBlackDelayTask = trigger;
+        }
+        MAIN_HANDLER.postDelayed(trigger, delaySec * 1000L);
+        Log.i(TAG, "auto black scheduled in " + delaySec + "s (gen=" + gen + ", display=" + displayId + ")");
+    }
+
     // Black screen UI (tap for clock, swipe up to exit) on the built-in
     // panel. Unlike bl_power panel-off, touch stays alive for the tap.
     public static void startBlackClock(Context context) {
+        cancelPendingBlackDelay("manual-clock-start");
+        launchBlackClockInternal(context);
+    }
+
+    private static void launchBlackClockInternal(Context context) {
         Intent intent = new Intent(context,
                 com.farmerbb.secondscreen.activity.BlackClockActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -979,6 +1087,7 @@ public final class ForkFeatures {
     }
 
     public static void stopBlackClock(Context context) {
+        cancelPendingBlackDelay("stop-clock");
         context.sendBroadcast(new Intent(
                 com.farmerbb.secondscreen.activity.BlackClockActivity.ACTION_FINISH)
                 .setPackage(context.getPackageName()));
@@ -1031,6 +1140,11 @@ public final class ForkFeatures {
     // (on=false, via the idempotent restoreBlackMode). Blocking; call from a
     // background thread.
     public static boolean setBlackMode(Context context, boolean on, boolean showToast) {
+        cancelPendingBlackDelay(on ? "manual-black-on" : "manual-black-off");
+        return setBlackModeInternal(context, on, showToast);
+    }
+
+    private static boolean setBlackModeInternal(Context context, boolean on, boolean showToast) {
         if (!on)
             return restoreBlackMode(context, showToast, "off");
         SharedPreferences prefMain = U.getPrefMain(context);
@@ -1104,6 +1218,7 @@ public final class ForkFeatures {
     // a verified restore, so a failed attempt is retried by the next path.
     // Blocking; call from a background thread.
     public static boolean restoreBlackMode(Context context, boolean showToast, String reason) {
+        cancelPendingBlackDelay("restore:" + reason);
         SharedPreferences prefMain = U.getPrefMain(context);
         // Non-root parts first: they cannot fail and must not wait on su.
         stopBlackClock(context);
@@ -1560,9 +1675,13 @@ public final class ForkFeatures {
     // kabu.20: launch the selected app immediately on the external display.
     // Handles Android 14+ BAL restrictions via Shizuku/root `am start` fallback
     // and supports TV-only apps via getLeanbackLaunchIntentForPackage().
+    // kabu.27: interpret am start lines accurately so `Warning: Activity not started`
+    // when the app is already running on the target display is treated as success,
+    // only fail-toast on genuine failures, and never show raw Intent/command output.
     private static void autoLaunchAppNow(final Context context, final int displayId,
                                          final String pkg, final boolean forceStopFirst) {
-        String lastError = "";
+        int lastReasonRes = 0;
+        String lastDetail = "";
         try {
             if (forceStopFirst) {
                 runRoot("setprop " + TV_FLAG_PROP + " 1");
@@ -1585,8 +1704,7 @@ public final class ForkFeatures {
             }
             if (intent == null) {
                 Log.w(TAG, "auto-launch: no launch intent for " + pkg);
-                toastText(context, context.getString(R.string.fork_autolaunch_failed,
-                        pkg, "no launch intent"));
+                toastAutoLaunchFailure(context, displayId, pkg, R.string.fork_autolaunch_reason_no_intent);
                 return;
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
@@ -1602,6 +1720,7 @@ public final class ForkFeatures {
             // with short backoffs while the external DisplayContent settles.
             final int[] retryDelaysMs = {0, 250, 500, 800};
             boolean useClearTask = false;
+            boolean sawTaskWarning = false;
             for (int attempt = 0; attempt < retryDelaysMs.length; attempt++) {
                 if (retryDelaysMs[attempt] > 0) {
                     try { Thread.sleep(retryDelaysMs[attempt]); } catch (InterruptedException e) {
@@ -1619,29 +1738,56 @@ public final class ForkFeatures {
                         + " -f " + flagsHex + " " + targetArg;
 
                 ShellResult r = shizukuGranted() ? runShell(cmd) : runRoot(cmd);
-                if ("shizuku".equals(r.via) && (isAmStartFailure(r) || isAmStartTaskWarning(r))) {
+                // Only fall back from Shizuku to root on genuine command/permission
+                // failure; task-front warnings reflect ActivityTaskManager state, not privilege.
+                if ("shizuku".equals(r.via) && isAmStartFailure(r)) {
                     Log.w(TAG, "auto-launch shizuku attempt " + (attempt + 1)
-                            + " unsuccessful (" + r.output + "), retrying via root immediately");
+                            + " failed (" + r.output + "), retrying via root immediately");
                     r = runRoot(cmd);
                 }
 
                 boolean failed = isAmStartFailure(r);
-                boolean taskWarning = isAmStartTaskWarning(r);
+                boolean taskWarning = !failed && isAmStartTaskWarning(r);
                 if (!failed && !taskWarning) {
                     Log.i(TAG, "auto-launched (" + r.via + ", attempt " + (attempt + 1)
                             + ") " + pkg + " on display " + displayId);
                     return;
                 }
                 if (taskWarning) {
+                    sawTaskWarning = true;
+                    // If the target app is already active/visible on the external display,
+                    // bringing its task to front IS a successful launch.
+                    Boolean onTarget = isPackageOnDisplay(displayId, pkg);
+                    if (Boolean.TRUE.equals(onTarget)) {
+                        Log.i(TAG, "auto-launch: " + pkg + " already active on display "
+                                + displayId + " (attempt " + (attempt + 1) + ", via=" + r.via + ")");
+                        return;
+                    }
                     // Existing task on built-in display prevented opening on external display;
                     // retry with FLAG_ACTIVITY_CLEAR_TASK on next attempt.
                     useClearTask = true;
+                    lastReasonRes = R.string.fork_autolaunch_reason_existing_task;
+                    lastDetail = r.via + ": " + extractAmStartMessage(r);
+                    Log.w(TAG, "auto-launch attempt " + (attempt + 1)
+                            + " task warning (onTarget=" + onTarget + "): " + lastDetail);
+                } else {
+                    lastReasonRes = classifyAmStartFailure(r);
+                    lastDetail = r.via + " exit=" + r.exitCode + ": " + extractAmStartMessage(r);
+                    Log.w(TAG, "auto-launch attempt " + (attempt + 1) + " failed: " + lastDetail);
                 }
-                lastError = r.via + ": " + summarizeFirstLine(r.output);
-                Log.w(TAG, "auto-launch attempt " + (attempt + 1) + " failed (" + lastError + ")");
             }
 
-            Log.w(TAG, "auto-launch shell failed after retries, trying startActivity fallback");
+            if (getDisplay(context, displayId) == null) {
+                Log.i(TAG, "auto-launch aborted before fallback: display " + displayId + " disconnected");
+                return;
+            }
+            if (sawTaskWarning && Boolean.TRUE.equals(isPackageOnDisplay(displayId, pkg))) {
+                Log.i(TAG, "auto-launch: " + pkg + " confirmed on display " + displayId + " after retries");
+                return;
+            }
+
+            Log.w(TAG, "auto-launch shell unsuccessful after retries (" + lastDetail
+                    + "), trying startActivity fallback");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchDisplayId(displayId);
@@ -1653,9 +1799,17 @@ public final class ForkFeatures {
             }
             Log.i(TAG, "auto-launched via startActivity fallback: " + pkg + " on display " + displayId);
         } catch (Throwable t) {
-            String msg = lastError.isEmpty() ? t.getClass().getSimpleName() : lastError;
-            Log.w(TAG, "auto-launch failed for " + pkg + " (" + msg + ")", t);
-            toastText(context, context.getString(R.string.fork_autolaunch_failed, pkg, msg));
+            if (Boolean.TRUE.equals(isPackageOnDisplay(displayId, pkg))) {
+                Log.i(TAG, "auto-launch: " + pkg + " confirmed on display " + displayId
+                        + " despite fallback exception (" + t.getClass().getSimpleName() + ")");
+                return;
+            }
+            int reasonRes = lastReasonRes != 0 ? lastReasonRes
+                    : (t instanceof SecurityException
+                    ? R.string.fork_autolaunch_reason_blocked
+                    : R.string.fork_autolaunch_reason_unknown);
+            Log.w(TAG, "auto-launch failed for " + pkg + " (" + lastDetail + ")", t);
+            toastAutoLaunchFailure(context, displayId, pkg, reasonRes);
         }
     }
 
@@ -1663,18 +1817,133 @@ public final class ForkFeatures {
         if (r == null || !r.ok())
             return true;
         String out = r.output;
-        return out != null && (out.contains("Error")
-                || out.contains("Exception")
-                || out.contains("Permission Denial")
-                || out.contains("does not exist")
-                || out.contains("Unable to resolve")
-                || out.contains("not allowed")
-                || out.contains("Cannot start"));
+        if (out == null || out.isEmpty())
+            return false;
+        for (String rawLine : out.split("\n")) {
+            String line = rawLine.trim();
+            if (line.isEmpty() || line.startsWith("Starting:") || line.startsWith("Warning:"))
+                continue;
+            if (line.startsWith("Error:") || line.contains("Exception")
+                    || line.contains("Permission Denial")
+                    || line.contains("does not exist")
+                    || line.contains("Unable to resolve")
+                    || line.contains("not allowed")
+                    || line.contains("Cannot start")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isAmStartTaskWarning(ShellResult r) {
         return r != null && r.output != null
                 && r.output.contains("Warning: Activity not started");
+    }
+
+    // Extracts the diagnostic Error/Warning line (never the benign `Starting: Intent` line) for logs.
+    private static String extractAmStartMessage(ShellResult r) {
+        if (r == null || r.output == null || r.output.trim().isEmpty())
+            return "exit=" + (r != null ? r.exitCode : -1);
+        for (String rawLine : r.output.split("\n")) {
+            String line = rawLine.trim();
+            if (line.startsWith("Error:") || line.startsWith("Warning:") || line.contains("Exception"))
+                return line;
+        }
+        return summarizeFirstLine(r.output);
+    }
+
+    private static int classifyAmStartFailure(ShellResult r) {
+        if (r == null || "none".equals(r.via))
+            return R.string.fork_autolaunch_reason_permission;
+        String out = r.output != null ? r.output : "";
+        if (out.contains("Permission Denial") || out.contains("not allowed")
+                || out.contains("root execution failed") || r.exitCode == 126 || r.exitCode == 127)
+            return R.string.fork_autolaunch_reason_permission;
+        if (out.contains("does not exist") || out.contains("Unable to resolve"))
+            return R.string.fork_autolaunch_reason_not_found;
+        if (out.contains("SecurityException"))
+            return R.string.fork_autolaunch_reason_blocked;
+        return R.string.fork_autolaunch_reason_unknown;
+    }
+
+    // Checks via `dumpsys window displays` (falling back to `dumpsys activity activities`)
+    // whether `pkg` currently has a window/activity on `displayId`. Returns null if dumpsys failed.
+    private static Boolean isPackageOnDisplay(int displayId, String pkg) {
+        if (displayId < 0 || pkg == null || pkg.isEmpty())
+            return null;
+        ShellResult win = runShell("dumpsys window displays");
+        if (win.ok() && win.output != null && !win.output.isEmpty()) {
+            Boolean parsed = parseDisplayDumpForPackage(win.output, displayId, pkg, true);
+            if (Boolean.TRUE.equals(parsed))
+                return true;
+            if (parsed != null)
+                return false;
+        }
+        ShellResult act = runShell("dumpsys activity activities");
+        if (act.ok() && act.output != null && !act.output.isEmpty()) {
+            return parseDisplayDumpForPackage(act.output, displayId, pkg, false);
+        }
+        return null;
+    }
+
+    private static Boolean parseDisplayDumpForPackage(String dump, int displayId,
+                                                      String pkg, boolean windowDump) {
+        boolean sawAnyDisplay = false;
+        boolean inTarget = false;
+        String targetWinMarker = "mDisplayId=" + displayId;
+        String targetActMarker = "Display #" + displayId;
+        for (String rawLine : dump.split("\n")) {
+            String line = rawLine.trim();
+            if (windowDump) {
+                if (line.startsWith("Display:") && line.contains("mDisplayId=")) {
+                    sawAnyDisplay = true;
+                    inTarget = line.contains(targetWinMarker + " ")
+                            || line.endsWith(targetWinMarker);
+                    continue;
+                }
+            } else {
+                if (line.startsWith("Display #")) {
+                    sawAnyDisplay = true;
+                    inTarget = line.equals(targetActMarker)
+                            || line.startsWith(targetActMarker + " ")
+                            || line.startsWith(targetActMarker + ":");
+                    continue;
+                }
+            }
+            if (inTarget && (line.contains(pkg + "/")
+                    || line.contains(" " + pkg + " ")
+                    || line.contains(" " + pkg + "}"))) {
+                return true;
+            }
+        }
+        return sawAnyDisplay ? false : null;
+    }
+
+    private static String getAppLabel(Context context, String pkg) {
+        try {
+            PackageManager pm = context.getPackageManager();
+            CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            if (label != null && label.length() > 0)
+                return label.toString();
+        } catch (Throwable ignored) {}
+        return pkg;
+    }
+
+    private static void toastAutoLaunchFailure(Context context, int displayId,
+                                               String pkg, int reasonRes) {
+        if (getDisplay(context, displayId) == null)
+            return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        String key = displayId + ":" + pkg + ":" + reasonRes;
+        synchronized (AUTOLAUNCH_TOAST_LOCK) {
+            if (key.equals(lastAutoLaunchToastKey) && now - lastAutoLaunchToastMs < 4000L)
+                return;
+            lastAutoLaunchToastKey = key;
+            lastAutoLaunchToastMs = now;
+        }
+        String appName = getAppLabel(context, pkg);
+        String reason = context.getString(reasonRes);
+        toastText(context, context.getString(R.string.fork_autolaunch_failed, appName, reason));
     }
 
     // -------------------------------------- kabu.16: remote (mouse) input

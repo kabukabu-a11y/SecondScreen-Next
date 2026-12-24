@@ -21,6 +21,7 @@ import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Choreographer;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -94,8 +95,9 @@ public final class FloatingGlassNavBar extends FrameLayout {
         navLayer.setClipChildren(false);
         navLayer.setClipToPadding(false);
 
+        boolean tvUi = UiStyle.isTvUi(context);
         indicator = UiStyle.createGlassSurface(context, sampleSource, pal, 28f, true);
-        LayoutParams indLp = new LayoutParams(0, UiStyle.dp(context, 58));
+        LayoutParams indLp = new LayoutParams(0, UiStyle.dp(context, tvUi ? 70 : 58));
         indLp.topMargin = UiStyle.dp(context, 4);
         navLayer.addView(indicator, indLp);
 
@@ -103,22 +105,30 @@ public final class FloatingGlassNavBar extends FrameLayout {
         navRow.setOrientation(LinearLayout.HORIZONTAL);
         navRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        for (TabItem item : items) {
+        for (int i = 0; i < items.size(); i++) {
+            TabItem item = items.get(i);
+            final int tabIdx = i;
             LinearLayout cell = new LinearLayout(context);
+            cell.setId(View.generateViewId());
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER);
+            cell.setFocusable(true);
+            cell.setFocusableInTouchMode(false);
+            // Keep clickable=false so touch drags/taps still go through navLayer's OnTouchListener.
+            cell.setClickable(false);
             cell.setPadding(UiStyle.dp(context, 4), UiStyle.dp(context, 4),
                     UiStyle.dp(context, 4), UiStyle.dp(context, 4));
 
             ImageView icon = new ImageView(context);
             icon.setImageResource(item.iconRes);
             icon.setImageTintList(ColorStateList.valueOf(pal.textSub));
+            int iconDp = tvUi ? 24 : 20;
             cell.addView(icon, new LinearLayout.LayoutParams(
-                    UiStyle.dp(context, 20), UiStyle.dp(context, 20)));
+                    UiStyle.dp(context, iconDp), UiStyle.dp(context, iconDp)));
 
             TextView tv = new TextView(context);
             tv.setText(item.label);
-            tv.setTextSize(11.5f);
+            tv.setTextSize(tvUi ? 13.5f : 11.5f);
             tv.setGravity(Gravity.CENTER);
             tv.setMaxLines(1);
             tv.setEllipsize(TextUtils.TruncateAt.END);
@@ -127,11 +137,32 @@ public final class FloatingGlassNavBar extends FrameLayout {
             tvLp.topMargin = UiStyle.dp(context, 2);
             cell.addView(tv, tvLp);
 
+            cell.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() == KeyEvent.ACTION_DOWN
+                        && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                        || keyCode == KeyEvent.KEYCODE_ENTER
+                        || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+                        || keyCode == KeyEvent.KEYCODE_SPACE)) {
+                    selectTab(tabIdx, true);
+                    return true;
+                }
+                return false;
+            });
+            cell.setOnFocusChangeListener((v, hasFocus) -> styleTabFocus(tabIdx, hasFocus));
+
             tabContainers.add(cell);
             tabIcons.add(icon);
             tabLabels.add(tv);
             navRow.addView(cell, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+
+        for (int i = 0; i < tabContainers.size(); i++) {
+            LinearLayout cell = tabContainers.get(i);
+            int leftId = tabContainers.get(Math.max(0, i - 1)).getId();
+            int rightId = tabContainers.get(Math.min(tabContainers.size() - 1, i + 1)).getId();
+            cell.setNextFocusLeftId(leftId);
+            cell.setNextFocusRightId(rightId);
         }
 
         navLayer.addView(navRow, new LayoutParams(
@@ -240,10 +271,26 @@ public final class FloatingGlassNavBar extends FrameLayout {
             tv.setTextColor(fg);
             tv.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             icon.setImageTintList(ColorStateList.valueOf(fg));
-            cell.setAlpha(active ? 1f : 0.82f);
-            cell.setScaleX(active ? 1.04f : 1f);
-            cell.setScaleY(active ? 1.04f : 1f);
+            cell.setAlpha(active || cell.isFocused() ? 1f : 0.82f);
+            float scale = cell.isFocused() ? 1.07f : (active ? 1.04f : 1f);
+            cell.setScaleX(scale);
+            cell.setScaleY(scale);
         }
+    }
+
+    private void styleTabFocus(int index, boolean hasFocus) {
+        if (index < 0 || index >= tabContainers.size())
+            return;
+        Context ctx = getContext();
+        LinearLayout cell = tabContainers.get(index);
+        if (hasFocus) {
+            int fill = UiStyle.alpha(pal.primary, pal.dark ? 54 : 32);
+            cell.setBackground(UiStyle.roundBg(ctx, fill, 26f,
+                    pal.primary, UiStyle.dp(ctx, 2.5f)));
+        } else {
+            cell.setBackground(null);
+        }
+        styleTabItems(currentTab);
     }
 
     private void layoutIndicator() {

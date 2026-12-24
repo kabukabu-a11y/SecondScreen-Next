@@ -83,6 +83,7 @@ public final class BlackClockActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.farmerbb.secondscreen.util.ForkFeatures.cancelPendingBlackDelay("clock-create");
 
         remoteInput = com.farmerbb.secondscreen.util.ForkFeatures.preferRemoteInput(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -281,6 +282,7 @@ public final class BlackClockActivity extends Activity {
         try {
             unregisterReceiver(finishReceiver);
         } catch (IllegalArgumentException ignored) {}
+        com.farmerbb.secondscreen.util.ForkFeatures.cancelPendingBlackDelay("clock-destroy");
         super.onDestroy();
     }
 }

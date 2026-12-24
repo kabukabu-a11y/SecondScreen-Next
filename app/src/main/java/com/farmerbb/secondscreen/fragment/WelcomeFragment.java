@@ -99,7 +99,9 @@ public final class WelcomeFragment extends Fragment {
         FloatingActionButton floatingActionButton = getActivity().findViewById(R.id.button_floating_action_welcome);
         if(floatingActionButton != null) {
             floatingActionButton.setImageResource(R.drawable.ic_action_new);
+            floatingActionButton.setFocusable(true);
             UiStyle.attachPressScale(floatingActionButton);
+            UiStyle.attachFocusScale(floatingActionButton);
             floatingActionButton.setOnClickListener(v -> {
                 DialogFragment newProfileFragment = new NewProfileDialogFragment();
                 newProfileFragment.show(getFragmentManager(), "new");

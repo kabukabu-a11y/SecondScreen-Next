@@ -144,6 +144,7 @@ public final class ProfileViewFragment extends Fragment {
         SharedPreferences prefSaved = U.getPrefSaved(getActivity(), filename);
         SharedPreferences prefCurrent = U.getPrefCurrent(getActivity());
         Button button = getActivity().findViewById(R.id.pvButton);
+        Button editButton = getActivity().findViewById(R.id.pvEditButton);
         TextView resolution = getActivity().findViewById(R.id.pvResolution);
         TextView density = getActivity().findViewById(R.id.pvDensity);
         TextView profileSettingsLeft = getActivity().findViewById(R.id.pvProfileSettingsLeft);
@@ -151,9 +152,35 @@ public final class ProfileViewFragment extends Fragment {
         View heroCard = getActivity().findViewById(R.id.pvHeroCard);
         View settingsCard = getActivity().findViewById(R.id.pvSettingsCard);
 
+        boolean tvUi = UiStyle.isTvUi(getActivity());
+        UiStyle.Palette pal = UiStyle.palette(getActivity());
+
         // Rounded pill styling + subtle press animation (MEMC-aligned)
         button.setBackgroundResource(R.drawable.pl_button);
         UiStyle.attachPressScale(button);
+        UiStyle.attachFocusScale(button);
+        if(tvUi) {
+            button.setTextSize(18f);
+            resolution.setTextSize(23f);
+            density.setTextSize(23f);
+            profileSettingsLeft.setTextSize(16f);
+            profileSettingsRight.setTextSize(16f);
+            if(editButton != null) {
+                editButton.setVisibility(View.VISIBLE);
+                editButton.setTextColor(pal.onPrimaryContainer);
+                editButton.setBackground(UiStyle.focusableCardBg(getActivity(), pal,
+                        pal.primaryContainer, 18f, UiStyle.alpha(pal.primary, 100)));
+                UiStyle.attachPressScale(editButton);
+                UiStyle.attachFocusScale(editButton);
+                editButton.setOnClickListener(v -> {
+                    if(getActivity() instanceof MainActivity)
+                        ((MainActivity) getActivity()).editProfile(filename);
+                });
+            }
+            button.post(button::requestFocus);
+        } else if(editButton != null) {
+            editButton.setVisibility(View.GONE);
+        }
         UiStyle.animateCardEnter(heroCard, 0);
         UiStyle.animateCardEnter(settingsCard, 1);
         UiStyle.animateCardEnter(button, 2);

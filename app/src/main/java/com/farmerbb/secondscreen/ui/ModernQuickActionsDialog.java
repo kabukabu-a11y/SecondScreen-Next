@@ -107,18 +107,19 @@ public final class ModernQuickActionsDialog {
         tibLp.setMarginEnd(UiStyle.dp(act, 12));
         headerRow.addView(titleIconBox, tibLp);
 
+        final boolean tvUi = UiStyle.isTvUi(act);
         LinearLayout titleCol = new LinearLayout(act);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         TextView titleTv = new TextView(act);
         titleTv.setText(R.string.label_quick_actions);
-        titleTv.setTextSize(19f);
+        titleTv.setTextSize(tvUi ? 21f : 19f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(pal.text);
         titleCol.addView(titleTv);
 
         TextView subTv = new TextView(act);
         subTv.setText(R.string.ui_quick_actions_subtitle);
-        subTv.setTextSize(12f);
+        subTv.setTextSize(tvUi ? 14f : 12f);
         subTv.setTextColor(pal.textSub);
         titleCol.addView(subTv);
         headerRow.addView(titleCol, new LinearLayout.LayoutParams(
@@ -132,7 +133,7 @@ public final class ModernQuickActionsDialog {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         scrollLp.topMargin = UiStyle.dp(act, 10);
         // Constrain height so the sheet comfortably scrolls on compact phones.
-        final int maxListHeight = (int) (dm.heightPixels * 0.56f);
+        final int maxListHeight = (int) (dm.heightPixels * (tvUi ? 0.64f : 0.56f));
 
         LinearLayout list = new LinearLayout(act);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -183,6 +184,7 @@ public final class ModernQuickActionsDialog {
                         }
                     });
             blackRow.setEnabled(canToggle);
+            blackRow.setFocusable(canToggle);
             blackRow.setAlpha(canToggle ? 1f : 0.55f);
             list.addView(blackRow);
         }
@@ -322,15 +324,16 @@ public final class ModernQuickActionsDialog {
         Button closeBtn = new Button(act);
         closeBtn.setText(R.string.action_close);
         closeBtn.setAllCaps(false);
-        closeBtn.setTextSize(14f);
+        closeBtn.setTextSize(tvUi ? 16f : 14f);
         closeBtn.setTypeface(Typeface.DEFAULT_BOLD);
         closeBtn.setStateListAnimator(null);
         closeBtn.setTextColor(pal.primary);
-        closeBtn.setBackground(UiStyle.rippleBg(act, pal.cardAlt, 18f,
-                UiStyle.alpha(pal.outline, 100), UiStyle.alpha(pal.primary, 36)));
-        closeBtn.setMinHeight(UiStyle.dp(act, 46));
+        closeBtn.setBackground(UiStyle.focusableCardBg(act, pal, pal.cardAlt, 18f,
+                UiStyle.alpha(pal.outline, 100)));
+        closeBtn.setMinHeight(UiStyle.dp(act, tvUi ? 52 : 46));
         closeBtn.setOnClickListener(v -> dialog.dismiss());
         UiStyle.attachPressScale(closeBtn);
+        UiStyle.attachFocusScale(closeBtn);
         LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cbLp.topMargin = UiStyle.dp(act, 12);
@@ -341,6 +344,18 @@ public final class ModernQuickActionsDialog {
         dialog.setContentView(outer);
         styleSheetWindow(act, dialog);
         animateSheetEnter(sheet, dialog);
+        if (tvUi) {
+            list.post(() -> {
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    View child = list.getChildAt(i);
+                    if (child.isEnabled() && child.isFocusable()) {
+                        child.requestFocus();
+                        return;
+                    }
+                }
+                closeBtn.requestFocus();
+            });
+        }
     }
 
     private static void addChoiceAction(Activity act, UiStyle.Palette pal, LinearLayout list,
@@ -395,9 +410,10 @@ public final class ModernQuickActionsDialog {
         ivLp.setMarginEnd(UiStyle.dp(act, 10));
         head.addView(iv, ivLp);
 
+        boolean tvUi = UiStyle.isTvUi(act);
         TextView tv = new TextView(act);
         tv.setText(title);
-        tv.setTextSize(18f);
+        tv.setTextSize(tvUi ? 20.5f : 18f);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setTextColor(pal.text);
         head.addView(tv, new LinearLayout.LayoutParams(
@@ -408,6 +424,7 @@ public final class ModernQuickActionsDialog {
         sv.setVerticalScrollBarEnabled(false);
         LinearLayout options = new LinearLayout(act);
         options.setOrientation(LinearLayout.VERTICAL);
+        View initialFocus = null;
 
         for (int i = 0; i < entries.length && i < values.length; i++) {
             final String val = values[i];
@@ -416,19 +433,21 @@ public final class ModernQuickActionsDialog {
             LinearLayout item = new LinearLayout(act);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(UiStyle.dp(act, 14), UiStyle.dp(act, 12),
-                    UiStyle.dp(act, 14), UiStyle.dp(act, 12));
-            item.setBackground(UiStyle.rippleBg(act,
+            item.setFocusable(true);
+            item.setFocusableInTouchMode(false);
+            int hp = UiStyle.dp(act, tvUi ? 18 : 14);
+            int vp = UiStyle.dp(act, tvUi ? 15 : 12);
+            item.setPadding(hp, vp, hp, vp);
+            item.setBackground(UiStyle.focusableCardBg(act, pal,
                     sel ? pal.primaryContainer : pal.cardAlt, 16f,
-                    sel ? UiStyle.alpha(pal.primary, 120) : 0,
-                    UiStyle.alpha(pal.primary, 36)));
+                    sel ? UiStyle.alpha(pal.primary, 120) : 0));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = UiStyle.dp(act, 8);
 
             TextView label = new TextView(act);
             label.setText(entries[i]);
-            label.setTextSize(15f);
+            label.setTextSize(tvUi ? 17.5f : 15f);
             label.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             label.setTextColor(sel ? pal.onPrimaryContainer : pal.text);
             item.addView(label, new LinearLayout.LayoutParams(
@@ -450,12 +469,15 @@ public final class ModernQuickActionsDialog {
                     parentDialog.dismiss();
             });
             UiStyle.attachPressScale(item);
+            UiStyle.attachFocusScale(item);
             options.addView(item, lp);
+            if (sel || initialFocus == null)
+                initialFocus = item;
         }
 
         sv.addView(options);
         DisplayMetrics dm = act.getResources().getDisplayMetrics();
-        final int maxSubHeight = (int) (dm.heightPixels * 0.52f);
+        final int maxSubHeight = (int) (dm.heightPixels * (tvUi ? 0.60f : 0.52f));
         sv.post(() -> {
             if (sv.getHeight() > maxSubHeight) {
                 ViewGroup.LayoutParams lp = sv.getLayoutParams();
@@ -469,15 +491,16 @@ public final class ModernQuickActionsDialog {
         Button cancelBtn = new Button(act);
         cancelBtn.setText(R.string.action_cancel);
         cancelBtn.setAllCaps(false);
-        cancelBtn.setTextSize(14f);
+        cancelBtn.setTextSize(tvUi ? 16f : 14f);
         cancelBtn.setTypeface(Typeface.DEFAULT_BOLD);
         cancelBtn.setStateListAnimator(null);
         cancelBtn.setTextColor(pal.primary);
-        cancelBtn.setBackground(UiStyle.rippleBg(act, pal.cardAlt, 18f,
-                UiStyle.alpha(pal.outline, 100), UiStyle.alpha(pal.primary, 36)));
-        cancelBtn.setMinHeight(UiStyle.dp(act, 44));
+        cancelBtn.setBackground(UiStyle.focusableCardBg(act, pal, pal.cardAlt, 18f,
+                UiStyle.alpha(pal.outline, 100)));
+        cancelBtn.setMinHeight(UiStyle.dp(act, tvUi ? 50 : 44));
         cancelBtn.setOnClickListener(v -> sub.dismiss());
         UiStyle.attachPressScale(cancelBtn);
+        UiStyle.attachFocusScale(cancelBtn);
         LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cbLp.topMargin = UiStyle.dp(act, 10);
@@ -486,23 +509,31 @@ public final class ModernQuickActionsDialog {
         sub.setContentView(sheet);
         styleSheetWindow(act, sub);
         animateSheetEnter(sheet, sub);
+        if (tvUi && initialFocus != null) {
+            final View focusTarget = initialFocus;
+            focusTarget.post(focusTarget::requestFocus);
+        }
     }
 
     private static LinearLayout buildActionRow(Activity act, UiStyle.Palette pal, int iconRes,
                                                String title, String summary, boolean highlight,
                                                boolean showChevron, Runnable onClick) {
+        boolean tvUi = UiStyle.isTvUi(act);
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiStyle.dp(act, 14), UiStyle.dp(act, 12),
-                UiStyle.dp(act, 14), UiStyle.dp(act, 12));
+        row.setFocusable(true);
+        row.setFocusableInTouchMode(false);
+        int hp = UiStyle.dp(act, tvUi ? 18 : 14);
+        int vp = UiStyle.dp(act, tvUi ? 15 : 12);
+        row.setPadding(hp, vp, hp, vp);
         int bgColor = highlight ? pal.primaryContainer : pal.cardAlt;
         int stroke = highlight ? UiStyle.alpha(pal.primary, 130) : UiStyle.alpha(pal.outline, 55);
-        row.setBackground(UiStyle.rippleBg(act, bgColor, 18f, stroke, UiStyle.alpha(pal.primary, 38)));
+        row.setBackground(UiStyle.focusableCardBg(act, pal, bgColor, 18f, stroke));
 
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = UiStyle.dp(act, 8);
+        rlp.bottomMargin = UiStyle.dp(act, tvUi ? 10 : 8);
         row.setLayoutParams(rlp);
 
         FrameLayout iconBox = new FrameLayout(act);
@@ -511,10 +542,12 @@ public final class ModernQuickActionsDialog {
         ImageView icon = new ImageView(act);
         icon.setImageResource(iconRes);
         icon.setImageTintList(ColorStateList.valueOf(highlight ? pal.onPrimary : pal.primary));
+        int iconDp = tvUi ? 22 : 19;
         iconBox.addView(icon, new FrameLayout.LayoutParams(
-                UiStyle.dp(act, 19), UiStyle.dp(act, 19), Gravity.CENTER));
+                UiStyle.dp(act, iconDp), UiStyle.dp(act, iconDp), Gravity.CENTER));
+        int boxDp = tvUi ? 44 : 38;
         LinearLayout.LayoutParams ibLp = new LinearLayout.LayoutParams(
-                UiStyle.dp(act, 38), UiStyle.dp(act, 38));
+                UiStyle.dp(act, boxDp), UiStyle.dp(act, boxDp));
         ibLp.setMarginEnd(UiStyle.dp(act, 12));
         row.addView(iconBox, ibLp);
 
@@ -523,7 +556,7 @@ public final class ModernQuickActionsDialog {
 
         TextView titleTv = new TextView(act);
         titleTv.setText(title);
-        titleTv.setTextSize(15f);
+        titleTv.setTextSize(tvUi ? 17.5f : 15f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(highlight ? pal.onPrimaryContainer : pal.text);
         titleTv.setMaxLines(1);
@@ -533,7 +566,7 @@ public final class ModernQuickActionsDialog {
         if (summary != null && !summary.isEmpty()) {
             TextView sumTv = new TextView(act);
             sumTv.setText(summary);
-            sumTv.setTextSize(12f);
+            sumTv.setTextSize(tvUi ? 14f : 12f);
             sumTv.setTextColor(highlight ? pal.onPrimaryContainer : pal.textSub);
             sumTv.setMaxLines(2);
             sumTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -555,6 +588,7 @@ public final class ModernQuickActionsDialog {
 
         row.setOnClickListener(v -> onClick.run());
         UiStyle.attachPressScale(row);
+        UiStyle.attachFocusScale(row);
         return row;
     }
 
@@ -565,11 +599,14 @@ public final class ModernQuickActionsDialog {
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         DisplayMetrics dm = act.getResources().getDisplayMetrics();
         WindowManager.LayoutParams lp = w.getAttributes();
-        lp.width = UiStyle.isLargeScreen(act)
-                ? Math.min(UiStyle.dp(act, 560), (int) (dm.widthPixels * 0.85f))
-                : (int) (dm.widthPixels * 0.94f);
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.y = UiStyle.dp(act, 16);
+        boolean tvUi = UiStyle.isTvUi(act);
+        lp.width = tvUi
+                ? Math.min(UiStyle.dp(act, 640), (int) (dm.widthPixels * 0.86f))
+                : (UiStyle.isLargeScreen(act)
+                    ? Math.min(UiStyle.dp(act, 560), (int) (dm.widthPixels * 0.85f))
+                    : (int) (dm.widthPixels * 0.94f));
+        lp.gravity = (tvUi ? Gravity.CENTER : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL;
+        lp.y = tvUi ? 0 : UiStyle.dp(act, 16);
         w.setAttributes(lp);
     }
 

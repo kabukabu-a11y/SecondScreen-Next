@@ -299,6 +299,7 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         // kabu.16: unconditional (idempotent) restore. With the listener gone
         // nothing would undo black mode on a later disconnect, even if a
         // display is still connected now.
+        ForkFeatures.cancelPendingBlackDelay("service-stop");
         ForkFeatures.restoreBlackModeAsync(this, "service-stop");
         ForkFeatures.cancelTvNotification(this);
     }

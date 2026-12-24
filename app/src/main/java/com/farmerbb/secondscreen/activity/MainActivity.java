@@ -514,9 +514,12 @@ SystemAlertPermissionDialogFragment.Listener {
         if(sharedNavHost == null)
             return;
 
-        if(UiStyle.isLargeScreen(this) && sharedNavHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+        if(sharedNavHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams glp = (FrameLayout.LayoutParams) sharedNavHost.getLayoutParams();
-            glp.width = UiStyle.dp(this, 800);
+            if(UiStyle.isLargeScreen(this))
+                glp.width = UiStyle.dp(this, 800);
+            if(UiStyle.isTvUi(this))
+                glp.height = UiStyle.dp(this, 78);
             sharedNavHost.setLayoutParams(glp);
         }
 

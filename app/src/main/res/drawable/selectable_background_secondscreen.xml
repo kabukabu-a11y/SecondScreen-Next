@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <ripple android:color="#280B57D0">
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="20dp" />
+                    <solid android:color="@color/primary_container" />
+                    <stroke android:width="3dp" android:color="@color/primary" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
     <item android:state_activated="true">
         <ripple android:color="#280B57D0">
             <item>

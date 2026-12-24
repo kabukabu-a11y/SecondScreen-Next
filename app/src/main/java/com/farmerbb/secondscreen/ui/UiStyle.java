@@ -17,17 +17,21 @@ package com.farmerbb.secondscreen.ui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
@@ -161,12 +165,18 @@ public final class UiStyle {
     }
 
     public static GradientDrawable roundBg(Context context, int color, float radiusDp, int strokeColor) {
+        return roundBg(context, color, radiusDp, strokeColor,
+                strokeColor != 0 ? Math.max(1, dp(context, 1)) : 0);
+    }
+
+    public static GradientDrawable roundBg(Context context, int color, float radiusDp,
+                                           int strokeColor, int strokeWidthPx) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setCornerRadius(dp(context, radiusDp));
         d.setColor(color);
-        if (strokeColor != 0)
-            d.setStroke(Math.max(1, dp(context, 1)), strokeColor);
+        if (strokeColor != 0 && strokeWidthPx > 0)
+            d.setStroke(strokeWidthPx, strokeColor);
         return d;
     }
 
@@ -175,6 +185,43 @@ public final class UiStyle {
                 ColorStateList.valueOf(rippleColor),
                 roundBg(context, color, radiusDp, strokeColor),
                 roundBg(context, Color.WHITE, radiusDp, 0));
+    }
+
+    // Focus-visible ripple selector for D-pad / TV navigation. Touch interaction
+    // stays visually identical to rippleBg() because state_focused is inactive in touch mode.
+    public static StateListDrawable focusableRippleBg(Context context, int bgColor, float radiusDp,
+                                                      int strokeColor, int focusStrokeColor,
+                                                      int focusBgColor, int rippleColor) {
+        StateListDrawable states = new StateListDrawable();
+        int focusStrokeW = Math.max(2, dp(context, 2.5f));
+        RippleDrawable focused = new RippleDrawable(
+                ColorStateList.valueOf(rippleColor),
+                roundBg(context, focusBgColor, radiusDp, focusStrokeColor, focusStrokeW),
+                roundBg(context, Color.WHITE, radiusDp, 0));
+        RippleDrawable normal = rippleBg(context, bgColor, radiusDp, strokeColor, rippleColor);
+        states.addState(new int[]{android.R.attr.state_focused}, focused);
+        states.addState(new int[]{}, normal);
+        return states;
+    }
+
+    public static StateListDrawable focusableCardBg(Context context, Palette pal, int bgColor,
+                                                    float radiusDp, int strokeColor) {
+        int base = (bgColor == Color.TRANSPARENT) ? pal.card : bgColor;
+        int focusBg = blend(base, pal.primary, pal.dark ? 0.22f : 0.12f);
+        if (bgColor == Color.TRANSPARENT)
+            focusBg = alpha(focusBg, pal.dark ? 180 : 210);
+        return focusableRippleBg(context, bgColor, radiusDp, strokeColor,
+                pal.primary, focusBg, alpha(pal.primary, 40));
+    }
+
+    public static void attachFocusScale(View view) {
+        if (view == null)
+            return;
+        view.setOnFocusChangeListener((v, hasFocus) -> {
+            v.animate().cancel();
+            v.animate().scaleX(hasFocus ? 1.02f : 1f).scaleY(hasFocus ? 1.02f : 1f)
+                    .setDuration(120).setInterpolator(PRESS_DOWN).start();
+        });
     }
 
     public static RippleDrawable cardRipple(Context context, Palette pal, float radiusDp) {
@@ -345,5 +392,47 @@ public final class UiStyle {
     public static boolean isLargeScreen(Activity activity) {
         return activity != null
                 && activity.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+    }
+
+    // Returns true when this UI context is shown on a TV / leanback / external display,
+    // so 10-foot sizing applies without altering the built-in phone UI.
+    public static boolean isTvUi(Context context) {
+        if (context == null)
+            return false;
+        Configuration cfg = context.getResources().getConfiguration();
+        if ((cfg.uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION)
+            return true;
+        PackageManager pm = context.getPackageManager();
+        if (pm != null && (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                || pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)))
+            return true;
+        return isOnExternalDisplay(context);
+    }
+
+    public static boolean isOnExternalDisplay(Context context) {
+        if (context == null)
+            return false;
+        Display d = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                d = context.getDisplay();
+            } catch (UnsupportedOperationException ignored) {}
+        }
+        if (d == null) {
+            try {
+                WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null)
+                    d = wm.getDefaultDisplay();
+            } catch (Throwable ignored) {}
+        }
+        return d != null && d.getDisplayId() != Display.DEFAULT_DISPLAY;
+    }
+
+    public static float tvSp(Context context, float normalSp) {
+        return isTvUi(context) ? normalSp * 1.2f : normalSp;
+    }
+
+    public static int tvDp(Context context, float normalDp) {
+        return dp(context, isTvUi(context) ? normalDp * 1.2f : normalDp);
     }
 }

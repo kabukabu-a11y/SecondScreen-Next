@@ -65,27 +65,61 @@ public final class AboutFragment extends Fragment {
                     BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
         }
 
+        boolean tvUi = UiStyle.isTvUi(act);
         UiStyle.Palette pal = UiStyle.palette(act);
         View latestRow = view.findViewById(R.id.aboutLatestLinkRow);
         if (latestRow != null) {
-            latestRow.setBackground(UiStyle.rippleBg(act, pal.cardAlt, 16f,
-                    UiStyle.alpha(pal.outline, 60), UiStyle.alpha(pal.primary, 36)));
+            latestRow.setBackground(UiStyle.focusableCardBg(act, pal, pal.cardAlt, 16f,
+                    UiStyle.alpha(pal.outline, 60)));
             UiStyle.attachPressScale(latestRow);
+            UiStyle.attachFocusScale(latestRow);
             latestRow.setOnClickListener(v -> openUrl(act, getString(R.string.ui_about_latest_release_url)));
         }
 
         View upstreamRow = view.findViewById(R.id.aboutUpstreamLinkRow);
         if (upstreamRow != null) {
-            upstreamRow.setBackground(UiStyle.rippleBg(act, pal.cardAlt, 16f,
-                    UiStyle.alpha(pal.outline, 60), UiStyle.alpha(pal.primary, 36)));
+            upstreamRow.setBackground(UiStyle.focusableCardBg(act, pal, pal.cardAlt, 16f,
+                    UiStyle.alpha(pal.outline, 60)));
             UiStyle.attachPressScale(upstreamRow);
+            UiStyle.attachFocusScale(upstreamRow);
             upstreamRow.setOnClickListener(v -> openUrl(act, getString(R.string.ui_about_upstream_url)));
+        }
+
+        View creditsCard = view.findViewById(R.id.aboutCreditsCard);
+        if (creditsCard != null) {
+            creditsCard.setFocusable(true);
+            creditsCard.setFocusableInTouchMode(false);
+            creditsCard.setBackground(UiStyle.focusableCardBg(act, pal, pal.card, 24f,
+                    UiStyle.alpha(pal.outline, 90)));
+            UiStyle.attachFocusScale(creditsCard);
+        }
+
+        View ossCard = view.findViewById(R.id.aboutOssCard);
+        if (ossCard != null) {
+            ossCard.setFocusable(true);
+            ossCard.setFocusableInTouchMode(false);
+            ossCard.setBackground(UiStyle.focusableCardBg(act, pal, pal.card, 24f,
+                    UiStyle.alpha(pal.outline, 90)));
+            UiStyle.attachFocusScale(ossCard);
+        }
+
+        if (tvUi) {
+            if (versionBadge != null)
+                versionBadge.setTextSize(14f);
+            if (latestRow != null)
+                latestRow.setPadding(UiStyle.dp(act, 18), UiStyle.dp(act, 18),
+                        UiStyle.dp(act, 18), UiStyle.dp(act, 18));
+            if (upstreamRow != null)
+                upstreamRow.setPadding(UiStyle.dp(act, 18), UiStyle.dp(act, 18),
+                        UiStyle.dp(act, 18), UiStyle.dp(act, 18));
+            if (latestRow != null)
+                latestRow.post(latestRow::requestFocus);
         }
 
         UiStyle.animateCardEnter(view.findViewById(R.id.aboutHeroCard), 0);
         UiStyle.animateCardEnter(view.findViewById(R.id.aboutLinksCard), 1);
-        UiStyle.animateCardEnter(view.findViewById(R.id.aboutCreditsCard), 2);
-        UiStyle.animateCardEnter(view.findViewById(R.id.aboutOssCard), 3);
+        UiStyle.animateCardEnter(creditsCard, 2);
+        UiStyle.animateCardEnter(ossCard, 3);
 
         if(act instanceof com.farmerbb.secondscreen.activity.MainActivity)
             lastBottomInset = ((com.farmerbb.secondscreen.activity.MainActivity) act).getLastBottomInset();

@@ -147,6 +147,19 @@
             android:layout_height="0dp"
             android:layout_weight="1" />
 
+        <!-- TV-only Edit button (hidden on phones so touch UI stays untouched) -->
+        <Button
+            android:id="@+id/pvEditButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="10dp"
+            android:stateListAnimator="@null"
+            android:text="@string/action_edit"
+            android:textAllCaps="false"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <!-- Primary Load / Turn Off pill button -->
         <Button
             android:id="@+id/pvButton"

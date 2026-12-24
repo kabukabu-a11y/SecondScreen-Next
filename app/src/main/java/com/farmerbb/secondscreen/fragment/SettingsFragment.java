@@ -217,8 +217,14 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         }
         content.setAlpha(1f);
 
+        boolean tvUi = UiStyle.isTvUi(act);
         EditText searchInput = view.findViewById(R.id.settingsSearchInput);
         ImageView clearBtn = view.findViewById(R.id.settingsSearchClear);
+        clearBtn.setFocusable(true);
+        clearBtn.setFocusableInTouchMode(false);
+        clearBtn.setBackground(UiStyle.focusableCardBg(act, pal, Color.TRANSPARENT, 16f, 0));
+        if(tvUi && searchInput != null)
+            searchInput.setTextSize(17f);
         clearBtn.setOnClickListener(v -> searchInput.setText(""));
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -243,6 +249,12 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         buildAllCategories(act);
         refreshAllValues();
         applyFilters();
+        if(tvUi && !categories.isEmpty()) {
+            View initialFocus = categories.get(0).rows.isEmpty()
+                    ? null : categories.get(0).rows.get(0).root;
+            if(initialFocus != null)
+                initialFocus.post(initialFocus::requestFocus);
+        }
         if(act instanceof com.farmerbb.secondscreen.activity.MainActivity)
             lastBottomInset = ((com.farmerbb.secondscreen.activity.MainActivity) act).getLastBottomInset();
         applyBottomInset(lastBottomInset);
@@ -330,7 +342,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         addActionRow(act, cConn, "fork_autolaunch_select", null,
                 R.string.fork_autolaunch_title, 0);
 
-        // 3. Display & Black Screen (7 keys)
+        // 3. Display & Black Screen (8 keys)
         CategoryCard cDisplay = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_display_modern, getString(R.string.ui_cat_display), true);
         addListRow(act, cDisplay, ForkFeatures.KEY_DISPLAY_TARGET, null,
@@ -343,6 +355,8 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_black_auto_title, R.string.fork_black_auto_summary, false);
         addListRow(act, cDisplay, ForkFeatures.KEY_BLACK_MODE, ForkFeatures.KEY_BLACK_AUTO,
                 R.string.fork_black_mode_title, R.array.fork_black_mode_entries, R.array.fork_black_mode_values);
+        addListRow(act, cDisplay, ForkFeatures.KEY_BLACK_DELAY_SEC, ForkFeatures.KEY_BLACK_AUTO,
+                R.string.fork_black_delay_title, R.array.fork_black_delay_entries, R.array.fork_black_delay_values);
         addSwitchRow(act, cDisplay, ForkFeatures.KEY_TOUCH_GUARD, null,
                 R.string.fork_touch_guard_title, R.string.fork_touch_guard_summary, false);
         addListRow(act, cDisplay, ForkFeatures.KEY_BLACK_FAILSAFE_HOURS, null,
@@ -412,24 +426,28 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         cardLp.bottomMargin = UiStyle.dp(act, 12);
         card.setLayoutParams(cardLp);
 
+        boolean tvUi = UiStyle.isTvUi(act);
         // Header row (clickable to expand/collapse)
         LinearLayout header = new LinearLayout(act);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(UiStyle.dp(act, 16), UiStyle.dp(act, 14),
-                UiStyle.dp(act, 16), UiStyle.dp(act, 14));
-        header.setBackground(UiStyle.rippleBg(act, Color.TRANSPARENT, 24f, 0,
-                UiStyle.alpha(pal.primary, 30)));
+        header.setFocusable(true);
+        header.setFocusableInTouchMode(false);
+        int hp = UiStyle.dp(act, tvUi ? 18 : 16);
+        int vp = UiStyle.dp(act, tvUi ? 16 : 14);
+        header.setPadding(hp, vp, hp, vp);
+        header.setBackground(UiStyle.focusableCardBg(act, pal, Color.TRANSPARENT, 24f, 0));
+        UiStyle.attachFocusScale(header);
 
         ImageView icon = new ImageView(act);
         icon.setImageResource(iconRes);
         icon.setColorFilter(pal.primary);
-        header.addView(icon, new LinearLayout.LayoutParams(
-                UiStyle.dp(act, 22), UiStyle.dp(act, 22)));
+        int iconSize = UiStyle.dp(act, tvUi ? 26 : 22);
+        header.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
 
         TextView titleTv = new TextView(act);
         titleTv.setText(title);
-        titleTv.setTextSize(14f);
+        titleTv.setTextSize(tvUi ? 16.5f : 14f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(pal.primary);
         titleTv.setLetterSpacing(0.02f);
@@ -487,6 +505,20 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         return d;
     }
 
+    private void styleSettingRow(Activity act, View row, TextView titleTv, TextView summaryTv) {
+        boolean tvUi = UiStyle.isTvUi(act);
+        row.setFocusable(true);
+        row.setFocusableInTouchMode(false);
+        int hp = UiStyle.dp(act, tvUi ? 18 : 14);
+        int vp = UiStyle.dp(act, tvUi ? 15 : 12);
+        row.setPadding(hp, vp, UiStyle.dp(act, tvUi ? 16 : 12), vp);
+        row.setBackground(UiStyle.focusableCardBg(act, pal, Color.TRANSPARENT, 16f, 0));
+        titleTv.setTextSize(tvUi ? 17.5f : 15f);
+        summaryTv.setTextSize(tvUi ? 14.5f : 12.5f);
+        UiStyle.attachPressScale(row);
+        UiStyle.attachFocusScale(row);
+    }
+
     private void addSwitchRow(Activity act, CategoryCard cat, String key, String dependency,
                               int titleRes, int summaryRes, boolean defVal) {
         View divider = makeRowDivider(act);
@@ -495,10 +527,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiStyle.dp(act, 14), UiStyle.dp(act, 12),
-                UiStyle.dp(act, 12), UiStyle.dp(act, 12));
-        row.setBackground(UiStyle.rippleBg(act, Color.TRANSPARENT, 16f, 0,
-                UiStyle.alpha(pal.primary, 32)));
 
         LinearLayout texts = new LinearLayout(act);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -506,7 +534,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
 
         TextView titleTv = new TextView(act);
         titleTv.setText(titleRes);
-        titleTv.setTextSize(15f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(pal.text);
         texts.addView(titleTv);
@@ -518,7 +545,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         } else {
             summaryTv.setVisibility(View.GONE);
         }
-        summaryTv.setTextSize(12.5f);
         summaryTv.setTextColor(pal.textSub);
         summaryTv.setPadding(0, UiStyle.dp(act, 2), 0, 0);
         texts.addView(summaryTv);
@@ -532,12 +558,13 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         sw.setFocusable(false);
         row.addView(sw);
 
+        styleSettingRow(act, row, titleTv, summaryTv);
+
         PrefRow pr = new PrefRow(key, dependency, row, titleTv, summaryTv, sw, divider, false, 0, 0);
         pr.rawTitle = getString(titleRes);
         pr.rawSummary = summaryRes != 0 ? getString(summaryRes) : "";
 
         row.setOnClickListener(v -> handleSwitchClick(pr, defVal));
-        UiStyle.attachPressScale(row);
 
         cat.body.addView(row);
         cat.rows.add(pr);
@@ -552,10 +579,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiStyle.dp(act, 14), UiStyle.dp(act, 12),
-                UiStyle.dp(act, 12), UiStyle.dp(act, 12));
-        row.setBackground(UiStyle.rippleBg(act, Color.TRANSPARENT, 16f, 0,
-                UiStyle.alpha(pal.primary, 32)));
 
         LinearLayout texts = new LinearLayout(act);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -563,7 +586,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
 
         TextView titleTv = new TextView(act);
         titleTv.setText(titleRes);
-        titleTv.setTextSize(15f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(pal.text);
         texts.addView(titleTv);
@@ -575,7 +597,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         } else {
             summaryTv.setVisibility(View.GONE);
         }
-        summaryTv.setTextSize(12.5f);
         summaryTv.setTextColor(pal.textSub);
         summaryTv.setPadding(0, UiStyle.dp(act, 2), 0, 0);
         texts.addView(summaryTv);
@@ -589,12 +610,13 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         row.addView(chev, new LinearLayout.LayoutParams(
                 UiStyle.dp(act, 20), UiStyle.dp(act, 20)));
 
+        styleSettingRow(act, row, titleTv, summaryTv);
+
         PrefRow pr = new PrefRow(key, dependency, row, titleTv, summaryTv, null, divider, false, 0, 0);
         pr.rawTitle = getString(titleRes);
         pr.rawSummary = summaryRes != 0 ? getString(summaryRes) : "";
 
         row.setOnClickListener(v -> handleActionClick(key));
-        UiStyle.attachPressScale(row);
 
         cat.body.addView(row);
         cat.rows.add(pr);
@@ -609,10 +631,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiStyle.dp(act, 14), UiStyle.dp(act, 12),
-                UiStyle.dp(act, 12), UiStyle.dp(act, 12));
-        row.setBackground(UiStyle.rippleBg(act, Color.TRANSPARENT, 16f, 0,
-                UiStyle.alpha(pal.primary, 32)));
 
         LinearLayout texts = new LinearLayout(act);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -620,13 +638,11 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
 
         TextView titleTv = new TextView(act);
         titleTv.setText(titleRes);
-        titleTv.setTextSize(15f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(pal.text);
         texts.addView(titleTv);
 
         TextView summaryTv = new TextView(act);
-        summaryTv.setTextSize(12.5f);
         summaryTv.setTextColor(pal.primary);
         summaryTv.setPadding(0, UiStyle.dp(act, 2), 0, 0);
         texts.addView(summaryTv);
@@ -640,13 +656,14 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         row.addView(chev, new LinearLayout.LayoutParams(
                 UiStyle.dp(act, 18), UiStyle.dp(act, 18)));
 
+        styleSettingRow(act, row, titleTv, summaryTv);
+
         PrefRow pr = new PrefRow(key, dependency, row, titleTv, summaryTv, null,
                 divider, true, entriesRes, valuesRes);
         pr.rawTitle = getString(titleRes);
         pr.rawSummary = "";
 
         row.setOnClickListener(v -> showListDialog(pr));
-        UiStyle.attachPressScale(row);
 
         cat.body.addView(row);
         cat.rows.add(pr);
@@ -933,6 +950,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 enabled = false;
             }
             pr.root.setEnabled(enabled);
+            pr.root.setFocusable(enabled);
             pr.root.setAlpha(enabled ? 1f : 0.45f);
             if(pr.toggle != null)
                 pr.toggle.setEnabled(enabled);
@@ -957,6 +975,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             case ForkFeatures.KEY_DISPLAY_TARGET:
             case ForkFeatures.KEY_INPUT_TARGET: return "auto";
             case ForkFeatures.KEY_OVERSCAN_EXPAND:
+            case ForkFeatures.KEY_BLACK_DELAY_SEC:
             case ForkFeatures.KEY_BLACK_FAILSAFE_HOURS:
             case ForkFeatures.KEY_POINTER_SPEED: return "0";
             default: return "";
@@ -1030,7 +1049,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
 
         TextView titleTv = new TextView(act);
         titleTv.setText(title);
-        titleTv.setTextSize(19f);
+        titleTv.setTextSize(UiStyle.isTvUi(act) ? 21f : 19f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(pal.text);
         titleTv.setPadding(UiStyle.dp(act, 2), 0, UiStyle.dp(act, 2), UiStyle.dp(act, 12));
@@ -1077,11 +1096,14 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             DisplayMetrics dm = act.getResources().getDisplayMetrics();
             WindowManager.LayoutParams lp = w.getAttributes();
-            lp.width = UiStyle.isLargeScreen(act)
-                    ? Math.min(UiStyle.dp(act, 520), (int) (dm.widthPixels * 0.85f))
-                    : (int) (dm.widthPixels * 0.94f);
-            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            lp.y = UiStyle.dp(act, 16);
+            boolean tvUi = UiStyle.isTvUi(act);
+            lp.width = tvUi
+                    ? Math.min(UiStyle.dp(act, 640), (int) (dm.widthPixels * 0.85f))
+                    : (UiStyle.isLargeScreen(act)
+                        ? Math.min(UiStyle.dp(act, 520), (int) (dm.widthPixels * 0.85f))
+                        : (int) (dm.widthPixels * 0.94f));
+            lp.gravity = (tvUi ? Gravity.CENTER : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL;
+            lp.y = tvUi ? 0 : UiStyle.dp(act, 16);
             w.setAttributes(lp);
         }
         sheet.setAlpha(0f);
@@ -1092,24 +1114,27 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
     }
 
     private Button makeSheetBtn(Activity act, String text, boolean primary) {
+        boolean tvUi = UiStyle.isTvUi(act);
         Button b = new Button(act);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextSize(14f);
+        b.setTextSize(tvUi ? 16f : 14f);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setStateListAnimator(null);
-        b.setMinHeight(UiStyle.dp(act, 44));
+        b.setMinHeight(UiStyle.dp(act, tvUi ? 50 : 44));
         b.setPadding(UiStyle.dp(act, 18), 0, UiStyle.dp(act, 18), 0);
         if(primary) {
             b.setTextColor(pal.onPrimary);
-            b.setBackground(UiStyle.rippleBg(act, pal.primary, 16f, 0,
+            b.setBackground(UiStyle.focusableRippleBg(act, pal.primary, 16f, 0,
+                    pal.onPrimaryContainer, UiStyle.blend(pal.primary, Color.BLACK, 0.14f),
                     UiStyle.alpha(Color.WHITE, 60)));
         } else {
             b.setTextColor(pal.primary);
-            b.setBackground(UiStyle.rippleBg(act, Color.TRANSPARENT, 16f,
-                    UiStyle.alpha(pal.outline, 130), UiStyle.alpha(pal.primary, 36)));
+            b.setBackground(UiStyle.focusableCardBg(act, pal, Color.TRANSPARENT, 16f,
+                    UiStyle.alpha(pal.outline, 130)));
         }
         UiStyle.attachPressScale(b);
+        UiStyle.attachFocusScale(b);
         return b;
     }
 
@@ -1121,9 +1146,11 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         String[] values = getResources().getStringArray(pr.valuesRes);
         String cur = U.getPrefMain(act).getString(pr.key, getListDefault(pr.key));
 
+        boolean tvUi = UiStyle.isTvUi(act);
         LinearLayout list = new LinearLayout(act);
         list.setOrientation(LinearLayout.VERTICAL);
         final Dialog[] holder = new Dialog[1];
+        View initialFocus = null;
 
         for(int i = 0; i < entries.length && i < values.length; i++) {
             final String val = values[i];
@@ -1133,19 +1160,21 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             LinearLayout item = new LinearLayout(act);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(UiStyle.dp(act, 14), UiStyle.dp(act, 12),
-                    UiStyle.dp(act, 14), UiStyle.dp(act, 12));
-            item.setBackground(UiStyle.rippleBg(act,
+            item.setFocusable(true);
+            item.setFocusableInTouchMode(false);
+            int hp = UiStyle.dp(act, tvUi ? 18 : 14);
+            int vp = UiStyle.dp(act, tvUi ? 15 : 12);
+            item.setPadding(hp, vp, hp, vp);
+            item.setBackground(UiStyle.focusableCardBg(act, pal,
                     sel ? pal.primaryContainer : pal.cardAlt, 16f,
-                    sel ? UiStyle.alpha(pal.primary, 120) : 0,
-                    UiStyle.alpha(pal.primary, 36)));
+                    sel ? UiStyle.alpha(pal.primary, 120) : 0));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = UiStyle.dp(act, 8);
 
             TextView tv = new TextView(act);
             tv.setText(entry);
-            tv.setTextSize(15f);
+            tv.setTextSize(tvUi ? 17.5f : 15f);
             tv.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             tv.setTextColor(sel ? pal.onPrimaryContainer : pal.text);
             item.addView(tv, new LinearLayout.LayoutParams(
@@ -1180,12 +1209,19 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     holder[0].dismiss();
             });
             UiStyle.attachPressScale(item);
+            UiStyle.attachFocusScale(item);
             list.addView(item, lp);
+            if(sel || initialFocus == null)
+                initialFocus = item;
         }
 
         ScrollView sv = new ScrollView(act);
         sv.addView(list);
         holder[0] = createSheetDialog(act, pr.rawTitle, sv, null, null, null, null);
+        if(initialFocus != null) {
+            final View focusTarget = initialFocus;
+            focusTarget.post(focusTarget::requestFocus);
+        }
     }
 
     private void showImeSelectDialog() {
@@ -1254,9 +1290,11 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             return;
         }
         String current = prefMain.getString(ForkFeatures.KEY_DISPLAY_PROFILE_PREFIX + displayKey, "");
+        boolean tvUi = UiStyle.isTvUi(act);
         LinearLayout list = new LinearLayout(act);
         list.setOrientation(LinearLayout.VERTICAL);
         final Dialog[] holder = new Dialog[1];
+        View initialFocus = null;
 
         for(int i = 0; i <= profiles[1].length; i++) {
             final int idx = i;
@@ -1267,19 +1305,21 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             LinearLayout item = new LinearLayout(act);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(UiStyle.dp(act, 14), UiStyle.dp(act, 12),
-                    UiStyle.dp(act, 14), UiStyle.dp(act, 12));
-            item.setBackground(UiStyle.rippleBg(act,
+            item.setFocusable(true);
+            item.setFocusableInTouchMode(false);
+            int hp = UiStyle.dp(act, tvUi ? 18 : 14);
+            int vp = UiStyle.dp(act, tvUi ? 15 : 12);
+            item.setPadding(hp, vp, hp, vp);
+            item.setBackground(UiStyle.focusableCardBg(act, pal,
                     sel ? pal.primaryContainer : pal.cardAlt, 16f,
-                    sel ? UiStyle.alpha(pal.primary, 120) : 0,
-                    UiStyle.alpha(pal.primary, 36)));
+                    sel ? UiStyle.alpha(pal.primary, 120) : 0));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = UiStyle.dp(act, 8);
 
             TextView tv = new TextView(act);
             tv.setText(label);
-            tv.setTextSize(15f);
+            tv.setTextSize(tvUi ? 17.5f : 15f);
             tv.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             tv.setTextColor(sel ? pal.onPrimaryContainer : pal.text);
             item.addView(tv, new LinearLayout.LayoutParams(
@@ -1296,13 +1336,20 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     holder[0].dismiss();
             });
             UiStyle.attachPressScale(item);
+            UiStyle.attachFocusScale(item);
             list.addView(item, lp);
+            if(sel || initialFocus == null)
+                initialFocus = item;
         }
         ScrollView sv = new ScrollView(act);
         sv.addView(list);
         holder[0] = createSheetDialog(act,
                 prefMain.getString(ForkFeatures.KEY_LAST_DISPLAY_NAME, displayKey),
                 sv, null, null, null, null);
+        if(initialFocus != null) {
+            final View focusTarget = initialFocus;
+            focusTarget.post(focusTarget::requestFocus);
+        }
     }
 
     private List<ResolveInfo> queryLaunchableActivities(PackageManager pm) {
