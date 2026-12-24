@@ -260,12 +260,12 @@ public final class ProfileViewFragment extends Fragment {
         if(!right.isEmpty())
             profileSettingsRight.setText(right);
 
-        View settingsCard = getActivity().findViewById(R.id.pvSettingsCard);
+        View settingsCardView = getActivity().findViewById(R.id.pvSettingsCard);
         if(n == 0) {
-            if(settingsCard != null)
-                settingsCard.setVisibility(View.GONE);
-        } else if(settingsCard != null) {
-            settingsCard.setVisibility(View.VISIBLE);
+            if(settingsCardView != null)
+                settingsCardView.setVisibility(View.GONE);
+        } else if(settingsCardView != null) {
+            settingsCardView.setVisibility(View.VISIBLE);
         }
     }
 

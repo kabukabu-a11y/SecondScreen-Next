@@ -42,7 +42,7 @@ public final class SupportUtils {
                     try {
                         context.startForegroundService(intent);
                         myService.startForeground();
-                    } catch (IllegalStateException ignored) {}
+                    } catch (IllegalStateException ignoredInner) {}
                 } else
                     context.startService(intent);
 
@@ -67,7 +67,7 @@ public final class SupportUtils {
                 new Handler(Looper.getMainLooper()).post(() -> {
                     try {
                         context.startForegroundService(intent);
-                    } catch (IllegalStateException ignored) {}
+                    } catch (IllegalStateException ignoredInner) {}
                 });
             } else
                 context.startService(intent);
