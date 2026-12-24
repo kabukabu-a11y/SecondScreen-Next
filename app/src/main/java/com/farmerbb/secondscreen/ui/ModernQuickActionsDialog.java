@@ -155,8 +155,8 @@ public final class ModernQuickActionsDialog {
             // the panel black with no external display connected, and
             // explain how to restore it before turning it on.
             boolean blackNeedsRestore = ForkFeatures.blackModeNeedsRestore(act);
-            DisplayManager dm = (DisplayManager) act.getSystemService(Context.DISPLAY_SERVICE);
-            boolean connected = DisplayConnectionService.countExternalDisplays(dm) > 0;
+            DisplayManager displayManager = (DisplayManager) act.getSystemService(Context.DISPLAY_SERVICE);
+            boolean connected = DisplayConnectionService.countExternalDisplays(displayManager) > 0;
             boolean canToggle = connected || blackNeedsRestore;
             LinearLayout blackRow = buildActionRow(act, pal, R.drawable.ic_lock_modern,
                     act.getString(blackNeedsRestore
