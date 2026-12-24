@@ -81,22 +81,17 @@ import rikka.shizuku.Shizuku;
 // Modern OriginOS-MEMC inspired Settings screen:
 // - 6 collapsible 24dp rounded category cards
 // - Live search filter across titles & summaries
-// - Floating LiquidGlass bottom filter bar (API 33+; translucent fallback below)
 // - Modern searchable app/IME/launcher picker dialogs
 // - Preserves ALL 32 preference keys, exact default values, dependencies, and
-//   prefMain <-> prefNew save/cleanup semantics.
+//   prefMain <-> draft save/cleanup semantics without conflicting with ProfileEditFragment.
 public final class SettingsFragment extends Fragment implements Shizuku.OnRequestPermissionResultListener {
 
     private static final int GROUP_ALL = 0;
-    private static final int GROUP_AUTO = 1;
-    private static final int GROUP_DISPLAY = 2;
-    private static final int GROUP_SYSTEM = 3;
 
     boolean safeMode = false;
     boolean saveSettings;
 
     private UiStyle.Palette pal;
-    private int currentGroup = GROUP_ALL;
     private int lastBottomInset = 0;
     private String searchQuery = "";
     private boolean initializedPrefs = false;
@@ -104,8 +99,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
     private ViewGroup cardContainer;
     private TextView emptyView;
     private ScrollView scrollView;
-    private FrameLayout glassBarHost;
-    private final List<TextView> tabViews = new ArrayList<>();
     private final List<CategoryCard> categories = new ArrayList<>();
     private final Map<String, PrefRow> rowMap = new HashMap<>();
 
@@ -115,6 +108,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
     }
 
     Listener listener;
+
+    private static SharedPreferences getPrefDraft(Context context) {
+        return context.getSharedPreferences("settings_draft", Context.MODE_PRIVATE);
+    }
 
     private static final class CategoryCard {
         final int group;
@@ -211,7 +208,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         scrollView = view.findViewById(R.id.settingsScroll);
         cardContainer = view.findViewById(R.id.settingsCardContainer);
         emptyView = view.findViewById(R.id.settingsEmpty);
-        glassBarHost = view.findViewById(R.id.settingsGlassBarHost);
 
         // Large-screen cap (Android 16/17 sw600dp+)
         LinearLayout content = view.findViewById(R.id.settingsContent);
@@ -220,11 +216,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(
                     maxW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
             scrollView.setLayoutParams(slp);
-            if(glassBarHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                FrameLayout.LayoutParams glp = (FrameLayout.LayoutParams) glassBarHost.getLayoutParams();
-                glp.width = UiStyle.dp(act, 800);
-                glassBarHost.setLayoutParams(glp);
-            }
         }
         content.setAlpha(1f);
 
@@ -246,11 +237,12 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             }
         });
 
-        setupGlassFilterBar(act);
         copyMainToNew();
         buildAllCategories(act);
         refreshAllValues();
         applyFilters();
+        if(act instanceof com.farmerbb.secondscreen.activity.MainActivity)
+            lastBottomInset = ((com.farmerbb.secondscreen.activity.MainActivity) act).getLastBottomInset();
         applyBottomInset(lastBottomInset);
     }
 
@@ -261,7 +253,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         initializedPrefs = true;
 
         SharedPreferences prefMain = U.getPrefMain(act);
-        SharedPreferences prefNew = U.getPrefNew(act);
+        SharedPreferences prefNew = getPrefDraft(act);
         SharedPreferences.Editor editor = prefNew.edit();
 
         editor.putBoolean("safe_mode", prefMain.getBoolean("safe_mode", false));
@@ -311,6 +303,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
     @Override
     public void onResume() {
         super.onResume();
+        if(!initializedPrefs) {
+            copyMainToNew();
+        }
+        saveSettings = true;
         refreshAllValues();
     }
 
@@ -321,89 +317,35 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             saveSettings();
     }
 
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if(hidden) {
+            if(saveSettings)
+                saveSettings();
+        } else {
+            if(!initializedPrefs) {
+                copyMainToNew();
+            }
+            saveSettings = true;
+            refreshAllValues();
+        }
+    }
+
+    public void commitPendingSettings() {
+        if(saveSettings)
+            saveSettings();
+    }
+
     public void applyBottomInset(int bottomInsetPx) {
         lastBottomInset = bottomInsetPx;
         if(getView() == null || getActivity() == null)
             return;
-        if(glassBarHost != null && glassBarHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) glassBarHost.getLayoutParams();
-            lp.bottomMargin = UiStyle.dp(getActivity(), 20) + bottomInsetPx;
-            glassBarHost.setLayoutParams(lp);
-        }
         View content = getView().findViewById(R.id.settingsContent);
         if(content != null) {
             content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
                     content.getPaddingRight(),
-                    UiStyle.dp(getActivity(), 112) + bottomInsetPx);
-        }
-    }
-
-    private void setupGlassFilterBar(Activity act) {
-        glassBarHost.removeAllViews();
-        tabViews.clear();
-
-        View glassBg = UiStyle.createGlassSurface(act, scrollView, pal, 31f, false);
-        glassBarHost.addView(glassBg, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        LinearLayout navRow = new LinearLayout(act);
-        navRow.setOrientation(LinearLayout.HORIZONTAL);
-        navRow.setGravity(Gravity.CENTER_VERTICAL);
-        navRow.setElevation(UiStyle.dp(act, 9));
-        navRow.setPadding(UiStyle.dp(act, 6), UiStyle.dp(act, 4),
-                UiStyle.dp(act, 6), UiStyle.dp(act, 4));
-
-        String[] labels = {
-                getString(R.string.ui_filter_all),
-                getString(R.string.ui_cat_connection_short),
-                getString(R.string.ui_cat_display_short),
-                getString(R.string.ui_cat_safety_short)
-        };
-        for(int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            TextView tv = new TextView(act);
-            tv.setText(labels[i]);
-            tv.setTextSize(13f);
-            tv.setGravity(Gravity.CENTER);
-            tv.setMaxLines(1);
-            tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setOnClickListener(v -> {
-                if(currentGroup != idx) {
-                    currentGroup = idx;
-                    updateTabStyles();
-                    if(scrollView != null)
-                        scrollView.smoothScrollTo(0, 0);
-                    applyFilters();
-                }
-            });
-            UiStyle.attachPressScale(tv);
-            tabViews.add(tv);
-            navRow.addView(tv, new LinearLayout.LayoutParams(
-                    0, UiStyle.dp(act, 50), 1f));
-        }
-        glassBarHost.addView(navRow, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        updateTabStyles();
-    }
-
-    private void updateTabStyles() {
-        Activity act = getActivity();
-        if(act == null)
-            return;
-        for(int i = 0; i < tabViews.size(); i++) {
-            TextView tv = tabViews.get(i);
-            boolean active = (i == currentGroup);
-            if(active) {
-                tv.setTextColor(pal.onPrimaryContainer);
-                tv.setTypeface(Typeface.DEFAULT_BOLD);
-                tv.setBackground(UiStyle.roundBg(act,
-                        UiStyle.alpha(pal.primaryContainer, pal.dark ? 215 : 230), 25f, 0));
-            } else {
-                tv.setTextColor(pal.textSub);
-                tv.setTypeface(Typeface.DEFAULT);
-                tv.setBackground(UiStyle.rippleBg(act, Color.TRANSPARENT, 25f, 0,
-                        UiStyle.alpha(pal.primary, 36)));
-            }
+                    UiStyle.dp(getActivity(), 116) + bottomInsetPx);
         }
     }
 
@@ -413,7 +355,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         rowMap.clear();
 
         // 1. General & Appearance (3 keys)
-        CategoryCard cGeneral = createCategoryCard(act, GROUP_SYSTEM,
+        CategoryCard cGeneral = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_tune_modern, getString(R.string.ui_cat_general), true);
         addListRow(act, cGeneral, ForkFeatures.KEY_THEME_MODE, null,
                 R.string.fork_theme_title, R.array.fork_theme_entries, R.array.fork_theme_values);
@@ -423,7 +365,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.pref_title_tasker_enabled, R.string.pref_summary_tasker_enabled, true);
 
         // 2. Connection & Automation (5 keys)
-        CategoryCard cConn = createCategoryCard(act, GROUP_AUTO,
+        CategoryCard cConn = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_bolt_modern, getString(R.string.ui_cat_connection), true);
         addSwitchRow(act, cConn, "hdmi", null,
                 R.string.pref_title_hdmi, R.string.hdmi_checkbox, true);
@@ -437,7 +379,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_autolaunch_title, 0);
 
         // 3. Display & Black Screen (7 keys)
-        CategoryCard cDisplay = createCategoryCard(act, GROUP_DISPLAY,
+        CategoryCard cDisplay = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_display_modern, getString(R.string.ui_cat_display), true);
         addListRow(act, cDisplay, ForkFeatures.KEY_DISPLAY_TARGET, null,
                 R.string.fork_display_target_title, R.array.fork_display_target_entries, R.array.fork_display_target_values);
@@ -455,7 +397,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_black_failsafe_title, R.array.fork_black_failsafe_entries, R.array.fork_black_failsafe_values);
 
         // 4. Input & Launcher (7 keys)
-        CategoryCard cInput = createCategoryCard(act, GROUP_DISPLAY,
+        CategoryCard cInput = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_keyboard_modern, getString(R.string.ui_cat_input), true);
         addSwitchRow(act, cInput, ForkFeatures.KEY_IME_SWITCH, null,
                 R.string.fork_ime_switch_title, R.string.fork_ime_switch_summary, false);
@@ -473,7 +415,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_input_target_title, R.array.fork_input_target_entries, R.array.fork_input_target_values);
 
         // 5. TV Mode & USB Dongle (5 keys)
-        CategoryCard cTv = createCategoryCard(act, GROUP_AUTO,
+        CategoryCard cTv = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_tv_modern, getString(R.string.ui_cat_tv_usb), true);
         addSwitchRow(act, cTv, ForkFeatures.KEY_TV_SWITCH, null,
                 R.string.fork_tv_switch_title, R.string.fork_tv_switch_summary, false);
@@ -487,7 +429,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_usb_dongle_id_title, 0);
 
         // 6. Safety, Power & Advanced (5 keys)
-        CategoryCard cSafety = createCategoryCard(act, GROUP_SYSTEM,
+        CategoryCard cSafety = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_shield_modern, getString(R.string.ui_cat_safety), true);
         addSwitchRow(act, cSafety, "safe_mode", null,
                 R.string.pref_title_safe_mode, R.string.pref_description_safe_mode, false);
@@ -633,7 +575,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         SwitchMaterial sw = new SwitchMaterial(act);
-        sw.setChecked(U.getPrefNew(act).getBoolean(key, defVal));
+        sw.setChecked(getPrefDraft(act).getBoolean(key, defVal));
         sw.setClickable(false);
         sw.setFocusable(false);
         row.addView(sw);
@@ -763,7 +705,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         Activity act = getActivity();
         if(act == null)
             return;
-        SharedPreferences prefNew = U.getPrefNew(act);
+        SharedPreferences prefNew = getPrefDraft(act);
         boolean next = !prefNew.getBoolean(pr.key, defVal);
 
         if("safe_mode".equals(pr.key)) {
@@ -857,7 +799,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         if(act == null || rowMap.isEmpty())
             return;
         SharedPreferences prefMain = U.getPrefMain(act);
-        SharedPreferences prefNew = U.getPrefNew(act);
+        SharedPreferences prefNew = getPrefDraft(act);
         PackageManager pm = act.getPackageManager();
 
         // Update switch states and list summaries
@@ -1019,7 +961,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         Activity act = getActivity();
         if(act == null)
             return;
-        SharedPreferences prefNew = U.getPrefNew(act);
+        SharedPreferences prefNew = getPrefDraft(act);
         for(PrefRow pr : rowMap.values()) {
             boolean enabled = true;
             if(pr.dependency != null) {
@@ -1078,11 +1020,6 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         int visibleCats = 0;
         boolean searching = !searchQuery.isEmpty();
         for(CategoryCard cat : categories) {
-            boolean groupMatches = (currentGroup == GROUP_ALL || cat.group == currentGroup);
-            if(!groupMatches && !searching) {
-                cat.card.setVisibility(View.GONE);
-                continue;
-            }
             int visibleRows = 0;
             for(PrefRow pr : cat.rows) {
                 boolean match = !searching
@@ -1226,7 +1163,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             return;
         String[] entries = getResources().getStringArray(pr.entriesRes);
         String[] values = getResources().getStringArray(pr.valuesRes);
-        String cur = U.getPrefNew(act).getString(pr.key, getListDefault(pr.key));
+        String cur = getPrefDraft(act).getString(pr.key, getListDefault(pr.key));
 
         LinearLayout list = new LinearLayout(act);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -1267,7 +1204,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             }
 
             item.setOnClickListener(v -> {
-                U.getPrefNew(act).edit().putString(pr.key, val).apply();
+                getPrefDraft(act).edit().putString(pr.key, val).apply();
                 if(ForkFeatures.KEY_AUDIO_OUTPUT.equals(pr.key)) {
                     U.getPrefMain(act).edit().putString(ForkFeatures.KEY_AUDIO_OUTPUT, val).apply();
                     ForkFeatures.applyAudioOutput(act);
@@ -1308,10 +1245,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     info.getPackageName(),
                     false));
         }
-        String current = U.getPrefNew(act).getString(ForkFeatures.KEY_IME_TARGET, null);
+        String current = getPrefDraft(act).getString(ForkFeatures.KEY_IME_TARGET, null);
         ModernAppPickerDialog.showSingle(act, getString(R.string.fork_ime_select_title),
                 items, current, selected -> {
-                    U.getPrefNew(act).edit()
+                    getPrefDraft(act).edit()
                             .putString(ForkFeatures.KEY_IME_TARGET, selected.id).apply();
                     refreshAllValues();
                 });
@@ -1334,10 +1271,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     info.activityInfo.packageName,
                     false));
         }
-        String current = U.getPrefNew(act).getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
+        String current = getPrefDraft(act).getString(ForkFeatures.KEY_LAUNCHER_TARGET, null);
         ModernAppPickerDialog.showSingle(act, getString(R.string.fork_launcher_select_title),
                 items, current, selected -> {
-                    U.getPrefNew(act).edit()
+                    getPrefDraft(act).edit()
                             .putString(ForkFeatures.KEY_LAUNCHER_TARGET, selected.id).apply();
                     refreshAllValues();
                 });
@@ -1431,10 +1368,10 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             items.add(new ModernAppPickerDialog.Item(
                     pkg, info.loadLabel(pm).toString(), pkg, pkg, false));
         }
-        String current = U.getPrefNew(act).getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, "");
+        String current = getPrefDraft(act).getString(ForkFeatures.KEY_AUTOLAUNCH_PKG, "");
         ModernAppPickerDialog.showSingle(act, getString(R.string.fork_autolaunch_title),
                 items, current, selected -> {
-                    U.getPrefNew(act).edit()
+                    getPrefDraft(act).edit()
                             .putString(ForkFeatures.KEY_AUTOLAUNCH_PKG, selected.id).apply();
                     refreshAllValues();
                 });
@@ -1461,7 +1398,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             items.add(new ModernAppPickerDialog.Item(
                     pkg, info.loadLabel(pm).toString(), pkg, pkg, false));
         }
-        final List<String> selected = ForkFeatures.getTvApps(U.getPrefNew(act));
+        final List<String> selected = ForkFeatures.getTvApps(getPrefDraft(act));
         // Keep selections whose app is no longer listed (e.g. uninstalled).
         final List<String> keep = new ArrayList<>();
         for(String pkg : selected) {
@@ -1480,7 +1417,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                         if(sb.length() > 0) sb.append(',');
                         sb.append(pkg);
                     }
-                    U.getPrefNew(act).edit()
+                    getPrefDraft(act).edit()
                             .putString(ForkFeatures.KEY_TV_APPS, sb.toString()).apply();
                     refreshAllValues();
                 });
@@ -1516,7 +1453,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 getString(R.string.fork_usb_dongle_id_reset), () -> {
                     U.getPrefMain(act).edit()
                             .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.DEFAULT_USB_DONGLE_VID_PID).apply();
-                    U.getPrefNew(act).edit()
+                    getPrefDraft(act).edit()
                             .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.DEFAULT_USB_DONGLE_VID_PID).apply();
                     refreshAllValues();
                     ForkFeatures.syncUsbDongleAsync(act, true);
@@ -1530,7 +1467,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                     String normalized = ForkFeatures.normalizeUsbDongleVidPid(raw);
                     U.getPrefMain(act).edit()
                             .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, normalized).apply();
-                    U.getPrefNew(act).edit()
+                    getPrefDraft(act).edit()
                             .putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, normalized).apply();
                     refreshAllValues();
                     ForkFeatures.syncUsbDongleAsync(act, true);
@@ -1577,7 +1514,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         saveSettings = false;
         initializedPrefs = false;
 
-        SharedPreferences prefNew = U.getPrefNew(act);
+        SharedPreferences prefNew = getPrefDraft(act);
         SharedPreferences prefMain = U.getPrefMain(act);
 
         if(safeMode) {
@@ -1669,7 +1606,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             if(checkBoxPreference != null)
                 checkBoxPreference.setChecked(true);
             if(getActivity() != null)
-                U.getPrefNew(getActivity()).edit().putBoolean("expert_mode", true).apply();
+                getPrefDraft(getActivity()).edit().putBoolean("expert_mode", true).apply();
             PrefRow pr = rowMap.get("expert_mode");
             if(pr != null && pr.toggle != null)
                 pr.toggle.setChecked(true);
@@ -1682,7 +1619,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             if(checkBoxPreference != null)
                 checkBoxPreference.setChecked(false);
             if(getActivity() != null)
-                U.getPrefNew(getActivity()).edit().putBoolean("safe_mode", false).apply();
+                getPrefDraft(getActivity()).edit().putBoolean("safe_mode", false).apply();
             PrefRow pr = rowMap.get("safe_mode");
             if(pr != null && pr.toggle != null)
                 pr.toggle.setChecked(false);

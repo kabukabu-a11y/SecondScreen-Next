@@ -406,6 +406,40 @@
     <string name="ui_nav_about">About</string>
     <string name="ui_expand_hint">Tap header to expand or collapse</string>
     <string name="ui_no_extra_options">Default settings only</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.23</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.24</string>
     <string name="ui_profile_long_press_hint">Tap to view · Long-press to edit</string>
+
+    <!-- kabu.24 UI structure & information screen strings -->
+    <string name="ui_status_card_title">Current Status &amp; Quick Actions</string>
+    <string name="ui_status_display_connected">Connected: %1$s</string>
+    <string name="ui_status_display_connected_count">External display connected (%1$d)</string>
+    <string name="ui_status_display_disconnected">No external display connected</string>
+    <string name="ui_status_profile_active">Active: %1$s</string>
+    <string name="ui_status_profile_none">No profile active</string>
+    <string name="ui_status_black_on">Black screen: ON</string>
+    <string name="ui_status_black_pending">Black screen: pending recovery</string>
+    <string name="ui_status_black_off">Black screen: OFF</string>
+    <string name="ui_status_dongle_on">Dongle awake: ON</string>
+    <string name="ui_open_quick_actions">Quick Actions</string>
+    <string name="ui_quick_turn_off_now">Turn Off</string>
+    <string name="ui_quick_black_toggle">Black Screen</string>
+    <string name="ui_empty_profiles_hint">No profiles yet. Tap + to create one, or use Quick Actions below.</string>
+    <string name="ui_quick_actions_subtitle">Apply temporary display and system adjustments without editing a profile.</string>
+    <string name="ui_quick_option_tap_to_select">Tap to choose a value</string>
+    <string name="ui_quick_lock_summary">Turn off the device screen immediately</string>
+    <string name="ui_quick_black_summary">Toggle built-in panel black screen</string>
+    <string name="ui_about_subtitle">Better screen mirroring &amp; TV mode for Android</string>
+    <string name="ui_about_version_fmt">Version %1$s (build %2$d)</string>
+    <string name="ui_about_links_title">Links &amp; Releases</string>
+    <string name="ui_about_latest_release">Latest Releases (Fork)</string>
+    <string name="ui_about_latest_release_url">https://github.com/kabukabu-a11y/SecondScreen-Next/releases</string>
+    <string name="ui_about_upstream_title">Original App (farmerbb/SecondScreen)</string>
+    <string name="ui_about_upstream_url">https://github.com/farmerbb/SecondScreen</string>
+    <string name="ui_about_credits_title">Credits</string>
+    <string name="ui_about_credit_original_title">Original Author</string>
+    <string name="ui_about_credit_original_body">Braden Farmer (farmerbb) — Original SecondScreen\nApp logo by mayowadavid</string>
+    <string name="ui_about_credit_fork_title">Fork</string>
+    <string name="ui_about_credit_fork_body">SecondScreen-Next (kabukabu-a11y) — Android 16/17 support, Liquid Glass UI, TV mode &amp; black screen enhancements</string>
+    <string name="ui_about_oss_title">Open Source Libraries</string>
+    <string name="ui_about_oss_body">• QmDeve AndroidLiquidGlassView (MIT License)\n• AndroidX AppCompat, RecyclerView, Transition (Apache 2.0)\n• Material Components for Android (Apache 2.0)\n• Shizuku API &amp; Provider (Apache 2.0)\n• Chainfire libsuperuser (Apache 2.0)\n• Apache Commons Lang / toast-compat / HiddenApiBypass / Locale API (Apache 2.0)\n• FloatingActionButton by makovkastar (MIT License)\n\nSecondScreen-Next is licensed under Apache License 2.0.</string>
 </resources>

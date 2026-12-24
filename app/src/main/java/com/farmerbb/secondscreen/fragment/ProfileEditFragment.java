@@ -69,6 +69,7 @@ SharedPreferences.OnSharedPreferenceChangeListener {
     boolean prefChange = true;
     boolean uiRefreshWarning = false;
     boolean taskbarSettingsPrefEnabled = false;
+    private int lastBottomInset = 0;
 
     /* The activity that creates an instance of this fragment must
      * implement this interface in order to receive event call backs. */
@@ -123,12 +124,29 @@ SharedPreferences.OnSharedPreferenceChangeListener {
                 profileViewEdit.animate().z(getResources().getDimensionPixelSize(R.dimen.profile_view_edit_elevation));
             }
 
-            // Remove dividers
+            // Remove dividers and ensure bottom clearance for shared nav bar
             View rootView = getView();
             if(rootView != null) {
                 ListView list = rootView.findViewById(android.R.id.list);
                 if(list != null) list.setDivider(null);
             }
+        }
+        if(getActivity() instanceof com.farmerbb.secondscreen.activity.MainActivity)
+            lastBottomInset = ((com.farmerbb.secondscreen.activity.MainActivity) getActivity()).getLastBottomInset();
+        applyBottomInset(lastBottomInset);
+    }
+
+    public void applyBottomInset(int bottomInsetPx) {
+        lastBottomInset = bottomInsetPx;
+        View rootView = getView();
+        if(rootView == null || getActivity() == null)
+            return;
+        ListView list = rootView.findViewById(android.R.id.list);
+        if(list != null) {
+            list.setClipToPadding(false);
+            list.setPadding(list.getPaddingLeft(), list.getPaddingTop(),
+                    list.getPaddingRight(),
+                    com.farmerbb.secondscreen.ui.UiStyle.dp(getActivity(), 116) + bottomInsetPx);
         }
     }
 

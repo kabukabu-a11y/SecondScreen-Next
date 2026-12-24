@@ -1,4 +1,5 @@
 /* Copyright 2015 Braden Farmer
+ * Copyright 2026 kabukabu (fork UI refactor)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,20 +25,18 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
-import android.view.Menu;
-import android.view.MenuInflater;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -46,68 +45,35 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import com.farmerbb.secondscreen.R;
 import com.farmerbb.secondscreen.activity.DebugModeActivity;
-import com.farmerbb.secondscreen.activity.FragmentContainerActivity;
 import com.farmerbb.secondscreen.activity.MainActivity;
-import com.farmerbb.secondscreen.activity.TaskerQuickActionsActivity;
-import com.farmerbb.secondscreen.fragment.dialog.AboutDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.NewProfileDialogFragment;
+import com.farmerbb.secondscreen.service.DisplayConnectionService;
+import com.farmerbb.secondscreen.ui.ModernQuickActionsDialog;
+import com.farmerbb.secondscreen.ui.QuickActionsEngine;
 import com.farmerbb.secondscreen.ui.UiStyle;
+import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
-import java.util.ArrayList;
-import java.util.Arrays;
+import java.io.IOException;
 import java.util.Locale;
 
-// Fragment launched as part of MainActivity that shows a list of profiles to load.
-// Preserves all existing IDs, broadcasts, long-press edit, and 10-tap debug mode.
+// Fragment launched as part of MainActivity that shows a list of profiles and
+// a prominent status + quick-actions card. Preserves all broadcasts, long-press
+// edit, and 10-tap debug mode. Bottom navigation lives in MainActivity.
 public final class ProfileListFragment extends Fragment {
 
     private int lastBottomInset = 0;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private DisplayManager.DisplayListener displayListener;
 
     private final class ListNotesReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if(getActivity() != null) listProfiles();
-        }
-    }
-
-    private final class ProfileListAdapter extends ArrayAdapter<String> {
-        private final String[] filenames;
-        private final String activeFilename;
-
-        private ProfileListAdapter(Context context, ArrayList<String> notes,
-                                   String[] filenames, String activeFilename) {
-            super(context, R.layout.row_layout, notes);
-            this.filenames = filenames;
-            this.activeFilename = activeFilename;
-        }
-
-        @Override
-        public View getView(int position, View convertView, ViewGroup parent) {
-            String profile = getItem(position);
-            if(convertView == null) {
-                convertView = LayoutInflater.from(getContext()).inflate(R.layout.row_layout, parent, false);
-                UiStyle.attachPressScale(convertView);
+            if (getActivity() != null && getView() != null) {
+                listProfiles();
+                updateStatusActionCard(getView());
             }
-            TextView profileTitle = convertView.findViewById(R.id.profileTitle);
-            TextView initial = convertView.findViewById(R.id.profileInitial);
-            TextView activeBadge = convertView.findViewById(R.id.profileActiveBadge);
-
-            profileTitle.setText(profile);
-            if(initial != null) {
-                String ch = (profile != null && !profile.isEmpty())
-                        ? profile.substring(0, 1).toUpperCase(Locale.getDefault())
-                        : "P";
-                initial.setText(ch);
-            }
-            boolean isActive = filenames != null
-                    && position < filenames.length
-                    && filenames[position].equals(activeFilename);
-            if(activeBadge != null)
-                activeBadge.setVisibility(isActive ? View.VISIBLE : View.GONE);
-            convertView.setActivated(isActive);
-            return convertView;
         }
     }
 
@@ -145,103 +111,203 @@ public final class ProfileListFragment extends Fragment {
     public void onActivityCreated(Bundle savedInstanceState) {
         super.onActivityCreated(savedInstanceState);
         setRetainInstance(true);
-        setHasOptionsMenu(true);
+        setHasOptionsMenu(false);
     }
 
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        setupGlassBar(view);
+        setupStatusActionCardButtons(view);
+        if (getActivity() instanceof MainActivity)
+            lastBottomInset = ((MainActivity) getActivity()).getLastBottomInset();
         applyBottomInset(lastBottomInset);
+        listProfiles();
+        updateStatusActionCard(view);
     }
 
-    private void setupGlassBar(View root) {
+    private void setupStatusActionCardButtons(View root) {
         Activity act = getActivity();
-        if(act == null)
+        if (act == null || root == null)
             return;
-        FrameLayout host = root.findViewById(R.id.profileGlassBarHost);
-        ViewGroup sampleSource = root.findViewById(R.id.profileListContent);
-        if(host == null)
-            return;
-        View main = act.findViewById(R.id.layoutMain);
-        boolean isLargeDualPane = main != null && "main-layout-large".equals(main.getTag());
-        if(isLargeDualPane && getId() == R.id.profileList) {
-            host.setVisibility(View.GONE);
-            return;
-        }
-        host.removeAllViews();
         UiStyle.Palette pal = UiStyle.palette(act);
-        View glassBg = UiStyle.createGlassSurface(act, sampleSource, pal, 31f, false);
-        host.addView(glassBg, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Content layer sits strictly above glassBg (elevation 9dp > glass 8dp)
-        // so Android never blurs the labels under the glass body.
-        LinearLayout barRow = new LinearLayout(act);
-        barRow.setOrientation(LinearLayout.HORIZONTAL);
-        barRow.setGravity(Gravity.CENTER_VERTICAL);
-        barRow.setElevation(UiStyle.dp(act, 9));
-        barRow.setPadding(UiStyle.dp(act, 8), 0, UiStyle.dp(act, 8), 0);
+        View card = root.findViewById(R.id.statusActionCard);
+        if (card != null)
+            UiStyle.animateCardEnter(card, 0);
 
-        barRow.addView(makeGlassNavBtn(act, pal, getString(R.string.ui_nav_quick), () -> {
-            Intent intentQuick = new Intent(act, TaskerQuickActionsActivity.class);
-            intentQuick.putExtra("launched-from-app", true);
-            startActivity(intentQuick);
-        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        Button quickBtn = root.findViewById(R.id.btnQuickActions);
+        if (quickBtn != null) {
+            quickBtn.setTextColor(pal.onPrimary);
+            quickBtn.setBackground(UiStyle.rippleBg(act, pal.primary, 20f, 0,
+                    UiStyle.alpha(Color.WHITE, 55)));
+            UiStyle.attachPressScale(quickBtn);
+            quickBtn.setOnClickListener(v -> ModernQuickActionsDialog.show(act, () -> {
+                if (getView() != null) {
+                    listProfiles();
+                    updateStatusActionCard(getView());
+                }
+            }, null));
+        }
 
-        barRow.addView(makeGlassNavBtn(act, pal, getString(R.string.ui_nav_settings), () -> {
-            Intent intentSettings = new Intent(act, FragmentContainerActivity.class);
-            intentSettings.putExtra("tag", "SettingsFragment");
-            startActivity(intentSettings);
-        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        Button blackBtn = root.findViewById(R.id.btnQuickBlack);
+        if (blackBtn != null) {
+            blackBtn.setTextColor(pal.onPrimaryContainer);
+            blackBtn.setBackground(UiStyle.rippleBg(act, pal.primaryContainer, 20f,
+                    UiStyle.alpha(pal.primary, 90), UiStyle.alpha(pal.primary, 40)));
+            UiStyle.attachPressScale(blackBtn);
+            blackBtn.setOnClickListener(v -> {
+                ForkFeatures.toggleBlackModeAsync(act);
+                uiHandler.postDelayed(() -> {
+                    if (getView() != null && isAdded())
+                        updateStatusActionCard(getView());
+                }, 350);
+            });
+        }
 
-        barRow.addView(makeGlassNavBtn(act, pal, getString(R.string.ui_nav_about), () -> {
-            DialogFragment aboutFragment = new AboutDialogFragment();
-            aboutFragment.show(getFragmentManager(), "about");
-        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-
-        host.addView(barRow, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        UiStyle.animateCardEnter(host, 1);
+        Button turnOffBtn = root.findViewById(R.id.btnQuickTurnOff);
+        if (turnOffBtn != null) {
+            turnOffBtn.setTextColor(pal.danger);
+            turnOffBtn.setBackground(UiStyle.rippleBg(act, pal.cardAlt, 20f,
+                    UiStyle.alpha(pal.danger, 110), UiStyle.alpha(pal.danger, 36)));
+            UiStyle.attachPressScale(turnOffBtn);
+            turnOffBtn.setOnClickListener(v -> {
+                QuickActionsEngine.runResetSettings(act);
+                uiHandler.postDelayed(() -> {
+                    if (getView() != null && isAdded()) {
+                        listProfiles();
+                        updateStatusActionCard(getView());
+                    }
+                }, 250);
+            });
+        }
     }
 
-    private TextView makeGlassNavBtn(Activity act, UiStyle.Palette pal, String label, Runnable action) {
-        TextView tv = new TextView(act);
-        tv.setText(label);
-        tv.setTextSize(13f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(pal.onPrimaryContainer);
-        tv.setGravity(Gravity.CENTER);
-        tv.setMaxLines(1);
-        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tv.setBackground(UiStyle.rippleBg(act, Color.TRANSPARENT, 24f, 0, UiStyle.alpha(pal.primary, 40)));
-        tv.setOnClickListener(v -> action.run());
-        UiStyle.attachPressScale(tv);
-        return tv;
+    public void refreshStatusAndList() {
+        if (getView() == null || getActivity() == null)
+            return;
+        listProfiles();
+        updateStatusActionCard(getView());
+    }
+
+    private void updateStatusActionCard(View root) {
+        Activity act = getActivity();
+        if (act == null || root == null)
+            return;
+        UiStyle.Palette pal = UiStyle.palette(act);
+
+        View dot = root.findViewById(R.id.statusDot);
+        TextView displayTv = root.findViewById(R.id.statusDisplayText);
+        TextView profileChip = root.findViewById(R.id.statusProfileChip);
+        TextView blackChip = root.findViewById(R.id.statusBlackChip);
+        TextView dongleChip = root.findViewById(R.id.statusDongleChip);
+        Button blackBtn = root.findViewById(R.id.btnQuickBlack);
+        Button turnOffBtn = root.findViewById(R.id.btnQuickTurnOff);
+
+        DisplayManager dm = (DisplayManager) act.getSystemService(Context.DISPLAY_SERVICE);
+        int externalCount = DisplayConnectionService.countExternalDisplays(dm);
+        SharedPreferences prefMain = U.getPrefMain(act);
+        SharedPreferences prefCurrent = listener != null ? listener.getPrefCurrent() : U.getPrefCurrent(act);
+        SharedPreferences prefQuick = listener != null ? listener.getPrefQuickActions() : U.getPrefQuickActions(act);
+
+        boolean connected = externalCount > 0;
+        if (dot != null) {
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(connected ? pal.ok : UiStyle.alpha(pal.outline, 190));
+            dot.setBackground(circle);
+        }
+        if (displayTv != null) {
+            if (connected) {
+                String name = prefMain.getString(ForkFeatures.KEY_LAST_DISPLAY_NAME, null);
+                if (name != null && !name.trim().isEmpty()) {
+                    displayTv.setText(getString(R.string.ui_status_display_connected, name));
+                } else {
+                    displayTv.setText(getString(R.string.ui_status_display_connected_count, externalCount));
+                }
+            } else {
+                displayTv.setText(R.string.ui_status_display_disconnected);
+            }
+        }
+
+        boolean isActive = !prefCurrent.getBoolean("not_active", true);
+        boolean quickActive = prefQuick.getBoolean("quick_actions_active", false);
+        if (profileChip != null) {
+            if (isActive) {
+                String file = prefCurrent.getString("filename", "0");
+                String title = null;
+                if ("quick_actions".equals(file)) {
+                    title = prefQuick.getString("profile_name", getString(R.string.label_quick_actions));
+                } else if (!"0".equals(file)) {
+                    try {
+                        title = U.getProfileTitle(act, file);
+                    } catch (IOException ignored) {}
+                }
+                if (title == null || title.trim().isEmpty())
+                    title = getString(R.string.label_profile_active);
+                profileChip.setText(getString(R.string.ui_status_profile_active, title));
+                profileChip.setBackground(UiStyle.roundBg(act, pal.primaryContainer, 24f, 0));
+                profileChip.setTextColor(pal.onPrimaryContainer);
+            } else {
+                profileChip.setText(R.string.ui_status_profile_none);
+                profileChip.setBackground(UiStyle.roundBg(act, pal.cardAlt, 24f,
+                        UiStyle.alpha(pal.outline, 70)));
+                profileChip.setTextColor(pal.textSub);
+            }
+        }
+
+        boolean blackSupported = ForkFeatures.blackModeSupported();
+        boolean blackActive = ForkFeatures.blackModeNeedsRestore(act);
+        if (blackChip != null) {
+            if (blackSupported || blackActive) {
+                blackChip.setVisibility(View.VISIBLE);
+                if (blackActive && !connected) {
+                    blackChip.setText(R.string.ui_status_black_pending);
+                    blackChip.setTextColor(pal.danger);
+                } else if (blackActive) {
+                    blackChip.setText(R.string.ui_status_black_on);
+                    blackChip.setTextColor(pal.primary);
+                } else {
+                    blackChip.setText(R.string.ui_status_black_off);
+                    blackChip.setTextColor(pal.textSub);
+                }
+            } else {
+                blackChip.setVisibility(View.GONE);
+            }
+        }
+
+        if (dongleChip != null) {
+            boolean dongleOn = ForkFeatures.usbDongleEnabled(act);
+            if (dongleOn) {
+                dongleChip.setVisibility(View.VISIBLE);
+                dongleChip.setText(R.string.ui_status_dongle_on);
+                dongleChip.setTextColor(connected ? pal.ok : pal.textSub);
+            } else {
+                dongleChip.setVisibility(View.GONE);
+            }
+        }
+
+        if (blackBtn != null)
+            blackBtn.setVisibility(blackSupported ? View.VISIBLE : View.GONE);
+
+        if (turnOffBtn != null)
+            turnOffBtn.setVisibility((isActive || quickActive) ? View.VISIBLE : View.GONE);
     }
 
     public void applyBottomInset(int bottomInsetPx) {
         lastBottomInset = bottomInsetPx;
-        if(getView() == null || getActivity() == null)
+        if (getView() == null || getActivity() == null)
             return;
-        View host = getView().findViewById(R.id.profileGlassBarHost);
-        boolean glassVisible = host != null && host.getVisibility() == View.VISIBLE;
-        if(host != null && host.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) host.getLayoutParams();
-            lp.bottomMargin = UiStyle.dp(getActivity(), 20) + bottomInsetPx;
-            host.setLayoutParams(lp);
-        }
         View fab = getView().findViewById(R.id.button_floating_action);
-        if(fab != null && fab.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+        if (fab != null && fab.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) fab.getLayoutParams();
-            lp.bottomMargin = UiStyle.dp(getActivity(), glassVisible ? 96 : 20) + bottomInsetPx;
+            lp.bottomMargin = UiStyle.dp(getActivity(), 102) + bottomInsetPx;
             fab.setLayoutParams(lp);
         }
-        ListView list = getView().findViewById(R.id.listView1);
-        if(list != null) {
-            list.setPadding(list.getPaddingLeft(), list.getPaddingTop(),
-                    list.getPaddingRight(),
-                    UiStyle.dp(getActivity(), glassVisible ? 124 : 88) + bottomInsetPx);
+        View body = getView().findViewById(R.id.profileListScrollBody);
+        if (body != null) {
+            body.setPadding(body.getPaddingLeft(), body.getPaddingTop(),
+                    body.getPaddingRight(),
+                    UiStyle.dp(getActivity(), 120) + bottomInsetPx);
         }
     }
 
@@ -249,21 +315,21 @@ public final class ProfileListFragment extends Fragment {
     public void onResume() {
         super.onResume();
 
-        if(getId() == R.id.profileViewEdit) {
-            if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
+        if (getId() == R.id.profileViewEdit) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
                 getActivity().setTitle(getResources().getString(R.string.app_name));
             else
                 getActivity().setTitle(" " + getResources().getString(R.string.app_name));
 
-            if(((AppCompatActivity) getActivity()).getSupportActionBar() != null) {
+            if (((AppCompatActivity) getActivity()).getSupportActionBar() != null) {
                 ((AppCompatActivity) getActivity()).getSupportActionBar().setDisplayHomeAsUpEnabled(false);
                 ((AppCompatActivity) getActivity()).getSupportActionBar().setHomeButtonEnabled(false);
             }
-            if(getActivity() instanceof MainActivity)
+            if (getActivity() instanceof MainActivity)
                 ((MainActivity) getActivity()).refreshBackCallback();
         }
 
-        listProfiles();
+        refreshStatusAndList();
     }
 
     @Override
@@ -271,15 +337,32 @@ public final class ProfileListFragment extends Fragment {
         super.onStart();
         LocalBroadcastManager.getInstance(getActivity()).registerReceiver(receiver, filter);
 
-        FloatingActionButton floatingActionButton = getActivity().findViewById(R.id.button_floating_action);
-        if(floatingActionButton != null) {
+        DisplayManager dm = (DisplayManager) getActivity().getSystemService(Context.DISPLAY_SERVICE);
+        if (dm != null && displayListener == null) {
+            displayListener = new DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int displayId) { refreshSafe(); }
+                @Override public void onDisplayRemoved(int displayId) { refreshSafe(); }
+                @Override public void onDisplayChanged(int displayId) { refreshSafe(); }
+                private void refreshSafe() {
+                    uiHandler.post(() -> {
+                        if (isAdded() && getView() != null)
+                            updateStatusActionCard(getView());
+                    });
+                }
+            };
+            dm.registerDisplayListener(displayListener, uiHandler);
+        }
+
+        FloatingActionButton floatingActionButton = getView() != null
+                ? getView().findViewById(R.id.button_floating_action)
+                : getActivity().findViewById(R.id.button_floating_action);
+        if (floatingActionButton != null) {
             floatingActionButton.setImageResource(R.drawable.ic_action_new);
             UiStyle.attachPressScale(floatingActionButton);
             View main = getActivity().findViewById(R.id.layoutMain);
-            if(main != null && "main-layout-large".equals(main.getTag()))
+            if (main != null && "main-layout-large".equals(main.getTag()) && getId() == R.id.profileList) {
                 floatingActionButton.hide();
-
-            if(getId() == R.id.profileViewEdit) {
+            } else {
                 floatingActionButton.show();
                 floatingActionButton.setOnClickListener(v -> {
                     DialogFragment newProfileFragment = new NewProfileDialogFragment();
@@ -293,39 +376,16 @@ public final class ProfileListFragment extends Fragment {
     public void onStop() {
         super.onStop();
         LocalBroadcastManager.getInstance(getActivity()).unregisterReceiver(receiver);
-    }
-
-    @Override
-    public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
-        if(getId() == R.id.profileViewEdit)
-            inflater.inflate(R.menu.main, menu);
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        int itemId = item.getItemId();
-        if (itemId == R.id.action_quick) {
-            Intent intentQuick = new Intent(getActivity(), TaskerQuickActionsActivity.class);
-            intentQuick.putExtra("launched-from-app", true);
-            startActivity(intentQuick);
-            return true;
-        } else if (itemId == R.id.action_settings) {
-            Intent intentSettings = new Intent(getActivity(), FragmentContainerActivity.class);
-            intentSettings.putExtra("tag", "SettingsFragment");
-            startActivity(intentSettings);
-            return true;
-        } else if (itemId == R.id.action_about) {
-            DialogFragment aboutFragment = new AboutDialogFragment();
-            aboutFragment.show(getFragmentManager(), "about");
-            return true;
-        } else {
-            return super.onOptionsItemSelected(item);
+        if (displayListener != null && getActivity() != null) {
+            DisplayManager dm = (DisplayManager) getActivity().getSystemService(Context.DISPLAY_SERVICE);
+            if (dm != null) dm.unregisterDisplayListener(displayListener);
+            displayListener = null;
         }
     }
 
     private String resolveActiveFilename(SharedPreferences prefCurrent) {
         String active = prefCurrent.getString("filename", "0");
-        if("quick_actions".equals(active)) {
+        if ("quick_actions".equals(active)) {
             SharedPreferences prefSaved = listener.getPrefQuickActions();
             return prefSaved.getString("original_filename", "0");
         }
@@ -333,88 +393,102 @@ public final class ProfileListFragment extends Fragment {
     }
 
     private void listProfiles() {
-        if(getActivity() == null)
+        Activity act = getActivity();
+        View root = getView();
+        if (act == null || root == null)
             return;
-        final TextView helper = getActivity().findViewById(R.id.textView1);
-        final ListView listView = getActivity().findViewById(R.id.listView1);
-        if(helper == null || listView == null)
+        final TextView helper = root.findViewById(R.id.textView1);
+        final LinearLayout container = root.findViewById(R.id.profileCardsContainer);
+        final TextView empty = root.findViewById(R.id.empty);
+        if (helper == null || container == null)
             return;
 
-        final String[][] profileList = U.listProfiles(getActivity());
+        container.removeAllViews();
+        final String[][] profileList = U.listProfiles(act);
 
-        if(profileList == null) {
-            TextView empty = getActivity().findViewById(R.id.empty);
-            if(empty != null) {
-                empty.setText(getResources().getString(R.string.no_profiles_found));
-                empty.setBackgroundResource(R.drawable.card_background);
-                listView.setEmptyView(empty);
+        if (profileList == null) {
+            if (empty != null) {
+                empty.setText(getString(R.string.ui_empty_profiles_hint));
+                empty.setVisibility(View.VISIBLE);
             }
-            listView.setAdapter(null);
-
-            if(listener.isDebugModeEnabled(false)) {
+            if (listener.isDebugModeEnabled(false)) {
                 helper.setText(R.string.debug_mode_enabled);
                 helper.setTextColor(Color.WHITE);
-                helper.setBackground(UiStyle.roundBg(getActivity(), 0xFFB3261E, 18f, 0));
+                helper.setBackground(UiStyle.roundBg(act, 0xFFB3261E, 18f, 0));
+                helper.setVisibility(View.VISIBLE);
             } else {
                 helper.setText(" ");
                 helper.setBackgroundColor(Color.TRANSPARENT);
+                helper.setVisibility(View.GONE);
             }
         } else {
+            if (empty != null)
+                empty.setVisibility(View.GONE);
+            helper.setVisibility(View.VISIBLE);
+
             final int numOfFiles = profileList[1].length;
             SharedPreferences prefCurrent = listener.getPrefCurrent();
             String activeFilename = resolveActiveFilename(prefCurrent);
+            LayoutInflater inflater = LayoutInflater.from(act);
 
-            ArrayList<String> arrayList = new ArrayList<>(numOfFiles);
-            arrayList.addAll(Arrays.asList(profileList[1]));
+            for (int i = 0; i < numOfFiles; i++) {
+                final String filename = profileList[0][i];
+                final String title = profileList[1][i];
+                boolean isActive = filename.equals(activeFilename);
 
-            final ProfileListAdapter adapter = new ProfileListAdapter(
-                    getActivity(), arrayList, profileList[0], activeFilename);
+                View card = inflater.inflate(R.layout.row_layout, container, false);
+                TextView profileTitle = card.findViewById(R.id.profileTitle);
+                TextView initial = card.findViewById(R.id.profileInitial);
+                TextView activeBadge = card.findViewById(R.id.profileActiveBadge);
 
-            listView.setAdapter(adapter);
-            listView.setClickable(true);
-            listView.setOnItemClickListener((arg0, arg1, position, arg3) -> {
-                listener.viewProfile(profileList[0][position]);
-                SharedPreferences cur = listener.getPrefCurrent();
-                String actFile = resolveActiveFilename(cur);
-                for(int i = 0; i < numOfFiles; i++) {
-                    listView.setItemChecked(i, profileList[0][i].equals(actFile));
+                profileTitle.setText(title);
+                if (initial != null) {
+                    String ch = (title != null && !title.isEmpty())
+                            ? title.substring(0, 1).toUpperCase(Locale.getDefault())
+                            : "P";
+                    initial.setText(ch);
                 }
-                initHelperText(listener.getHelperText(), cur);
-            });
+                if (activeBadge != null)
+                    activeBadge.setVisibility(isActive ? View.VISIBLE : View.GONE);
+                card.setActivated(isActive);
 
-            listView.setLongClickable(true);
-            listView.setOnItemLongClickListener((arg0, arg1, position, arg3) -> {
-                listener.editProfile(profileList[0][position]);
-                SharedPreferences cur = listener.getPrefCurrent();
-                String actFile = resolveActiveFilename(cur);
-                for(int i = 0; i < numOfFiles; i++) {
-                    listView.setItemChecked(i, profileList[0][i].equals(actFile));
-                }
-                initHelperText(listener.getHelperText(), cur);
-                return true;
-            });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.bottomMargin = UiStyle.dp(act, 10);
+                card.setLayoutParams(lp);
 
-            listView.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-            for(int i = 0; i < numOfFiles; i++) {
-                listView.setItemChecked(i, profileList[0][i].equals(activeFilename));
+                card.setOnClickListener(v -> {
+                    listener.viewProfile(filename);
+                    listProfiles();
+                    updateStatusActionCard(root);
+                });
+                card.setOnLongClickListener(v -> {
+                    listener.editProfile(filename);
+                    listProfiles();
+                    updateStatusActionCard(root);
+                    return true;
+                });
+
+                UiStyle.attachPressScale(card);
+                UiStyle.animateCardEnter(card, i);
+                container.addView(card);
             }
-            listView.scheduleLayoutAnimation();
+
             initHelperText(helper, prefCurrent);
         }
 
         // Preserve 10-tap debug mode toggle on helper banner
         helper.setOnClickListener(v -> {
-            if(listener.isDebugModeEnabled(true)) {
-                if(profileList == null)
-                    helper.setText(R.string.debug_mode_enabled);
-                else
-                    helper.setText(R.string.profile_helper_text_debug);
+            if (listener.isDebugModeEnabled(true)) {
+                helper.setText(profileList == null
+                        ? R.string.debug_mode_enabled : R.string.profile_helper_text_debug);
                 helper.setTextColor(Color.WHITE);
-                helper.setBackground(UiStyle.roundBg(getActivity(), 0xFFB3261E, 18f, 0));
+                helper.setBackground(UiStyle.roundBg(act, 0xFFB3261E, 18f, 0));
             } else {
-                if(profileList == null) {
+                if (profileList == null) {
                     helper.setText(" ");
                     helper.setBackgroundColor(Color.TRANSPARENT);
+                    helper.setVisibility(View.GONE);
                 } else {
                     initHelperText(helper, listener.getPrefCurrent());
                 }
@@ -422,8 +496,8 @@ public final class ProfileListFragment extends Fragment {
         });
 
         helper.setOnLongClickListener(v -> {
-            if(listener.isDebugModeEnabled(false)) {
-                Intent intent = new Intent(getActivity(), DebugModeActivity.class);
+            if (listener.isDebugModeEnabled(false)) {
+                Intent intent = new Intent(act, DebugModeActivity.class);
                 startActivity(intent);
             }
             return false;
@@ -431,9 +505,9 @@ public final class ProfileListFragment extends Fragment {
     }
 
     private void initHelperText(TextView helper, SharedPreferences prefCurrent) {
-        if(helper == null || getActivity() == null)
+        if (helper == null || getActivity() == null)
             return;
-        if(listener.isDebugModeEnabled(false)) {
+        if (listener.isDebugModeEnabled(false)) {
             helper.setText(R.string.profile_helper_text_debug);
             helper.setTextColor(Color.WHITE);
             helper.setBackground(UiStyle.roundBg(getActivity(), 0xFFB3261E, 18f, 0));

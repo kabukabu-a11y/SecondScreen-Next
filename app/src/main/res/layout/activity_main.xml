@@ -1,24 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/layoutMain"
-    android:tag="main-layout-normal"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/window_background"
-    android:orientation="vertical">
+    android:background="@color/window_background">
 
-    <LinearLayout
-        android:id="@+id/profileViewEdit"
+    <!-- Main scrollable/tabbed content sampled by FloatingGlassNavBar -->
+    <FrameLayout
+        android:id="@+id/mainContentHost"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:background="@color/window_background" />
+        android:background="@color/window_background">
 
-    <LinearLayout
-        android:id="@+id/profileList"
+        <LinearLayout
+            android:id="@+id/layoutMain"
+            android:tag="main-layout-normal"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/window_background"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/profileViewEdit"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:background="@color/window_background" />
+
+            <LinearLayout
+                android:id="@+id/profileList"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:background="@color/window_background" />
+
+        </LinearLayout>
+
+        <!-- Secondary tabs (Settings / About) share the same bottom navigation bar -->
+        <FrameLayout
+            android:id="@+id/secondaryTabHost"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/window_background"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <!-- App-wide floating LiquidGlass navigation bar (Profiles / Settings / About) -->
+    <FrameLayout
+        android:id="@+id/sharedNavHost"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:background="@color/window_background" />
+        android:layout_height="66dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="20dp" />
 
-</LinearLayout>
+</FrameLayout>

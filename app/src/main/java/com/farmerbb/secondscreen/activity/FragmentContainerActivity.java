@@ -69,13 +69,17 @@ public final class FragmentContainerActivity extends AppCompatActivity implement
 
             // Determine if we need to launch SettingsFragment or OverscanFragment
             String tag = getIntent().getStringExtra("tag");
+            if("SettingsFragment".equals(tag)) {
+                android.content.Intent main = new android.content.Intent(this, MainActivity.class);
+                main.putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_SETTINGS);
+                startActivity(main);
+                finish();
+                return;
+            }
             if(!((getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof SettingsFragment)
                     || (getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof OverscanFragment))) {
                 if(tag != null) {
                     switch(tag) {
-                        case "SettingsFragment":
-                            fragment = new SettingsFragment();
-                            break;
                         case "OverscanFragment":
                             fragment = new OverscanFragment();
                             break;

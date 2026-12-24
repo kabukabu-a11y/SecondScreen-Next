@@ -42,26 +42,33 @@ import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.preference.CheckBoxPreference;
 import android.provider.Settings;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import androidx.appcompat.app.AppCompatActivity;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.farmerbb.secondscreen.BuildConfig;
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.fragment.AboutFragment;
 import com.farmerbb.secondscreen.fragment.ProfileEditFragment;
 import com.farmerbb.secondscreen.fragment.ProfileListFragment;
 import com.farmerbb.secondscreen.fragment.ProfileViewFragment;
+import com.farmerbb.secondscreen.fragment.SettingsFragment;
 import com.farmerbb.secondscreen.fragment.WelcomeFragment;
-import com.farmerbb.secondscreen.fragment.dialog.AboutDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.AndroidUpgradeDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.BusyboxDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.DeleteDialogFragment;
+import com.farmerbb.secondscreen.fragment.dialog.ExpertModeDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.ExpertModeSizeDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.FirstLoadDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.FirstRunDialogFragment;
@@ -69,6 +76,7 @@ import com.farmerbb.secondscreen.fragment.dialog.MultipleVersionsDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.NewDeviceDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.NewProfileDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.ReloadProfileDialogFragment;
+import com.farmerbb.secondscreen.fragment.dialog.SafeModeDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.SystemAlertPermissionDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.UiRefreshDialogFragment;
 import com.farmerbb.secondscreen.receiver.BootReceiver;
@@ -77,6 +85,7 @@ import com.farmerbb.secondscreen.receiver.TaskerActionReceiver;
 import com.farmerbb.secondscreen.receiver.TaskerConditionReceiver;
 import com.farmerbb.secondscreen.service.DisplayConnectionService;
 import com.farmerbb.secondscreen.service.NotificationService;
+import com.farmerbb.secondscreen.ui.FloatingGlassNavBar;
 import com.farmerbb.secondscreen.ui.UiStyle;
 import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
@@ -115,7 +124,9 @@ BusyboxDialogFragment.Listener,
 ProfileListFragment.Listener,
 ProfileEditFragment.Listener,
 ProfileViewFragment.Listener,
-AboutDialogFragment.Listener,
+SettingsFragment.Listener,
+ExpertModeDialogFragment.Listener,
+SafeModeDialogFragment.Listener,
 SystemAlertPermissionDialogFragment.Listener {
     private final class RunSafeguard extends AsyncTask<Void, Void, Void> {
         private ProgressDialog dialog;
@@ -213,7 +224,18 @@ SystemAlertPermissionDialogFragment.Listener {
         }
     };
 
+    public static final String EXTRA_OPEN_TAB = "open_tab";
+    public static final int TAB_PROFILES = 0;
+    public static final int TAB_SETTINGS = 1;
+    public static final int TAB_ABOUT = 2;
+
     private OnBackPressedCallback backCallback;
+    private FloatingGlassNavBar sharedNavBar;
+    private FrameLayout sharedNavHost;
+    private View layoutMain;
+    private View secondaryTabHost;
+    private int currentTab = TAB_PROFILES;
+    private int lastBottomInset = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -221,11 +243,16 @@ SystemAlertPermissionDialogFragment.Listener {
         // Fork: recovery runs in onResume() (debounced) to avoid
         // duplicate async restores and repeated toasts on cold start.
         setContentView(R.layout.activity_main);
-        UiStyle.applyEdgeToEdge(this, this::applyBottomInset);
+        UiStyle.applyEdgeToEdge(this, this::applyBottomInset, this::onImeVisibilityChanged);
+        setupSharedNavBar(savedInstanceState);
 
         backCallback = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
+                if(currentTab != TAB_PROFILES) {
+                    selectTab(TAB_PROFILES, true);
+                    return;
+                }
                 if(getFragmentManager().findFragmentById(R.id.profileViewEdit) instanceof ProfileEditFragment) {
                     ProfileEditFragment fragment = (ProfileEditFragment) getFragmentManager().findFragmentByTag("ProfileEditFragment");
                     if(fragment != null)
@@ -399,7 +426,27 @@ SystemAlertPermissionDialogFragment.Listener {
     public void onSaveInstanceState(Bundle savedInstanceState) {
         savedInstanceState.putBoolean("show-busybox-dialog", showBusyboxDialog);
         savedInstanceState.putBoolean("show-upgrade-dialog", showUpgradeDialog);
+        savedInstanceState.putInt("current-tab", currentTab);
         super.onSaveInstanceState(savedInstanceState);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        int requested = resolveRequestedTab(intent, -1);
+        if(requested >= 0) {
+            selectTab(requested, true);
+        }
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if(item.getItemId() == android.R.id.home && currentTab != TAB_PROFILES) {
+            selectTab(TAB_PROFILES, true);
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     private void setLauncherShortcuts() {
@@ -456,26 +503,176 @@ SystemAlertPermissionDialogFragment.Listener {
         // Commit fragment transaction
         transaction.commit();
         refreshBackCallback();
+        applyBottomInset(lastBottomInset);
+    }
+
+    private void setupSharedNavBar(Bundle savedInstanceState) {
+        sharedNavHost = findViewById(R.id.sharedNavHost);
+        ViewGroup sampleSource = findViewById(R.id.mainContentHost);
+        layoutMain = findViewById(R.id.layoutMain);
+        secondaryTabHost = findViewById(R.id.secondaryTabHost);
+        if(sharedNavHost == null)
+            return;
+
+        if(UiStyle.isLargeScreen(this) && sharedNavHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams glp = (FrameLayout.LayoutParams) sharedNavHost.getLayoutParams();
+            glp.width = UiStyle.dp(this, 800);
+            sharedNavHost.setLayoutParams(glp);
+        }
+
+        List<FloatingGlassNavBar.TabItem> tabs = Arrays.asList(
+                new FloatingGlassNavBar.TabItem(R.drawable.ic_layers_modern, getString(R.string.ui_nav_profiles)),
+                new FloatingGlassNavBar.TabItem(R.drawable.ic_settings_modern, getString(R.string.ui_nav_settings)),
+                new FloatingGlassNavBar.TabItem(R.drawable.ic_info_modern, getString(R.string.ui_nav_about))
+        );
+        sharedNavHost.removeAllViews();
+        sharedNavBar = new FloatingGlassNavBar(this, sampleSource, tabs);
+        sharedNavBar.setOnTabSelectedListener(idx -> selectTab(idx, false));
+        sharedNavHost.addView(sharedNavBar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        int fallback = savedInstanceState != null
+                ? savedInstanceState.getInt("current-tab", TAB_PROFILES) : TAB_PROFILES;
+        int initial = resolveRequestedTab(getIntent(), fallback);
+        selectTab(initial, true);
+    }
+
+    private int resolveRequestedTab(Intent intent, int fallback) {
+        if(intent != null) {
+            if(Intent.ACTION_APPLICATION_PREFERENCES.equals(intent.getAction()))
+                return TAB_SETTINGS;
+            int explicit = intent.getIntExtra(EXTRA_OPEN_TAB, -1);
+            if(explicit >= TAB_PROFILES && explicit <= TAB_ABOUT)
+                return explicit;
+        }
+        return fallback;
+    }
+
+    public void selectTab(int tab, boolean syncNavBar) {
+        int clamped = Math.max(TAB_PROFILES, Math.min(TAB_ABOUT, tab));
+        if(currentTab == TAB_SETTINGS && clamped != TAB_SETTINGS) {
+            Fragment f = getFragmentManager().findFragmentById(R.id.secondaryTabHost);
+            if(f instanceof SettingsFragment)
+                ((SettingsFragment) f).commitPendingSettings();
+        }
+        currentTab = clamped;
+        if(syncNavBar && sharedNavBar != null)
+            sharedNavBar.selectTab(clamped, false);
+
+        if(clamped == TAB_PROFILES) {
+            if(layoutMain != null) layoutMain.setVisibility(View.VISIBLE);
+            if(secondaryTabHost != null) secondaryTabHost.setVisibility(View.GONE);
+            setProfileFragmentsMenuVisible(true);
+            updateProfilesTabActionBar();
+            Fragment listF = getFragmentManager().findFragmentById(R.id.profileList);
+            if(listF instanceof ProfileListFragment)
+                ((ProfileListFragment) listF).refreshStatusAndList();
+            Fragment mainF = getFragmentManager().findFragmentById(R.id.profileViewEdit);
+            if(mainF instanceof ProfileListFragment)
+                ((ProfileListFragment) mainF).refreshStatusAndList();
+        } else {
+            if(layoutMain != null) layoutMain.setVisibility(View.GONE);
+            if(secondaryTabHost != null) secondaryTabHost.setVisibility(View.VISIBLE);
+            setProfileFragmentsMenuVisible(false);
+            Fragment target = clamped == TAB_SETTINGS ? new SettingsFragment() : new AboutFragment();
+            String tag = clamped == TAB_SETTINGS ? "SettingsFragment" : "AboutFragment";
+            getFragmentManager()
+                    .beginTransaction()
+                    .setCustomAnimations(R.animator.fragment_enter, R.animator.fragment_exit)
+                    .replace(R.id.secondaryTabHost, target, tag)
+                    .commit();
+            setTitle(clamped == TAB_SETTINGS ? R.string.action_settings : R.string.dialog_about_title);
+            if(getSupportActionBar() != null) {
+                getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+                getSupportActionBar().setHomeButtonEnabled(true);
+            }
+        }
+        invalidateOptionsMenu();
+        applyBottomInset(lastBottomInset);
+        refreshBackCallback();
+    }
+
+    private void setProfileFragmentsMenuVisible(boolean visible) {
+        Fragment mainF = getFragmentManager().findFragmentById(R.id.profileViewEdit);
+        if(mainF != null)
+            mainF.setMenuVisibility(visible);
+        Fragment sideF = getFragmentManager().findFragmentById(R.id.profileList);
+        if(sideF != null)
+            sideF.setMenuVisibility(visible);
+    }
+
+    private void updateProfilesTabActionBar() {
+        Fragment current = getFragmentManager().findFragmentById(R.id.profileViewEdit);
+        if(current instanceof ProfileViewFragment) {
+            Bundle args = current.getArguments();
+            if(args != null && args.getString("title") != null)
+                setTitle(args.getString("title"));
+            if(getSupportActionBar() != null) {
+                getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+                getSupportActionBar().setHomeButtonEnabled(true);
+            }
+        } else if(current instanceof ProfileEditFragment) {
+            SharedPreferences prefNew = U.getPrefNew(this);
+            setTitle(prefNew.getString("profile_name", getResources().getString(R.string.action_new)));
+            if(getSupportActionBar() != null) {
+                getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+                getSupportActionBar().setHomeButtonEnabled(true);
+            }
+        } else {
+            setTitle(R.string.app_name);
+            if(getSupportActionBar() != null) {
+                getSupportActionBar().setDisplayHomeAsUpEnabled(false);
+                getSupportActionBar().setHomeButtonEnabled(false);
+            }
+        }
     }
 
     public void refreshBackCallback() {
         if(backCallback == null)
             return;
+        if(currentTab != TAB_PROFILES) {
+            backCallback.setEnabled(true);
+            return;
+        }
         Fragment current = getFragmentManager().findFragmentById(R.id.profileViewEdit);
         boolean handleInApp = (current instanceof ProfileEditFragment)
                 || (current instanceof ProfileViewFragment);
         backCallback.setEnabled(handleInApp);
     }
 
+    public int getLastBottomInset() {
+        return lastBottomInset;
+    }
+
+    private void onImeVisibilityChanged(boolean imeVisible) {
+        if(sharedNavHost != null)
+            sharedNavHost.setVisibility(imeVisible ? View.GONE : View.VISIBLE);
+    }
+
     private void applyBottomInset(int bottomInsetPx) {
+        lastBottomInset = bottomInsetPx;
+        if(sharedNavHost != null && sharedNavHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sharedNavHost.getLayoutParams();
+            lp.bottomMargin = UiStyle.dp(this, 20) + bottomInsetPx;
+            sharedNavHost.setLayoutParams(lp);
+        }
         Fragment f = getFragmentManager().findFragmentById(R.id.profileViewEdit);
         if(f instanceof ProfileListFragment)
             ((ProfileListFragment) f).applyBottomInset(bottomInsetPx);
         else if(f instanceof WelcomeFragment)
             ((WelcomeFragment) f).applyBottomInset(bottomInsetPx);
+        else if(f instanceof ProfileViewFragment)
+            ((ProfileViewFragment) f).applyBottomInset(bottomInsetPx);
+        else if(f instanceof ProfileEditFragment)
+            ((ProfileEditFragment) f).applyBottomInset(bottomInsetPx);
         Fragment side = getFragmentManager().findFragmentById(R.id.profileList);
         if(side instanceof ProfileListFragment)
             ((ProfileListFragment) side).applyBottomInset(bottomInsetPx);
+        Fragment sec = getFragmentManager().findFragmentById(R.id.secondaryTabHost);
+        if(sec instanceof SettingsFragment)
+            ((SettingsFragment) sec).applyBottomInset(bottomInsetPx);
+        else if(sec instanceof AboutFragment)
+            ((AboutFragment) sec).applyBottomInset(bottomInsetPx);
     }
 
     private void initializeComponents(String name) {
@@ -594,6 +791,9 @@ SystemAlertPermissionDialogFragment.Listener {
                             .replace(R.id.profileViewEdit, fragment, "ProfileListFragment")
                             .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_CLOSE)
                             .commit();
+                    Fragment sideF = getFragmentManager().findFragmentById(R.id.profileList);
+                    if(sideF instanceof ProfileListFragment)
+                        ((ProfileListFragment) sideF).refreshStatusAndList();
                 }
             } else {
                 Bundle bundle = new Bundle();
@@ -631,6 +831,9 @@ SystemAlertPermissionDialogFragment.Listener {
                     .replace(R.id.profileViewEdit, fragment, "ProfileListFragment")
                     .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_CLOSE)
                     .commit();
+            Fragment sideF = getFragmentManager().findFragmentById(R.id.profileList);
+            if(sideF instanceof ProfileListFragment)
+                ((ProfileListFragment) sideF).refreshStatusAndList();
         } catch (NullPointerException e) { /* Gracefully fail */ }
     }
 
@@ -731,6 +934,7 @@ SystemAlertPermissionDialogFragment.Listener {
                     .commit();
             if(backCallback != null)
                 backCallback.setEnabled(true);
+            applyBottomInset(lastBottomInset);
         }
     }
 
@@ -1103,9 +1307,31 @@ SystemAlertPermissionDialogFragment.Listener {
     }
 
     @Override
-    public void onAboutDialogNegativeClick(DialogFragment dialog) {
-        dialog.dismiss();
-        U.checkForUpdates(this);
+    public void onExpertModeDialogPositiveClick(CheckBoxPreference checkBoxPreference) {
+        Fragment f = getFragmentManager().findFragmentById(R.id.secondaryTabHost);
+        if(f instanceof SettingsFragment)
+            ((SettingsFragment) f).onExpertModeDialogPositiveClick(checkBoxPreference);
+    }
+
+    @Override
+    public void showExpertModeDialog(CheckBoxPreference checkBoxPreference) {
+        ExpertModeDialogFragment expertModeFragment = new ExpertModeDialogFragment();
+        expertModeFragment.setPreference(checkBoxPreference);
+        expertModeFragment.show(getFragmentManager(), "expert-mode");
+    }
+
+    @Override
+    public void onSafeModeDialogPositiveClick(CheckBoxPreference checkBoxPreference) {
+        Fragment f = getFragmentManager().findFragmentById(R.id.secondaryTabHost);
+        if(f instanceof SettingsFragment)
+            ((SettingsFragment) f).onSafeModeDialogPositiveClick(checkBoxPreference);
+    }
+
+    @Override
+    public void showSafeModeDialog(CheckBoxPreference checkBoxPreference) {
+        SafeModeDialogFragment safeModeFragment = new SafeModeDialogFragment();
+        safeModeFragment.setPreference(checkBoxPreference);
+        safeModeFragment.show(getFragmentManager(), "safe-mode");
     }
 
     @TargetApi(Build.VERSION_CODES.M)

@@ -402,6 +402,40 @@
     <string name="ui_nav_about">情報</string>
     <string name="ui_expand_hint">見出しをタップして開閉</string>
     <string name="ui_no_extra_options">追加オプションなし</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.23</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.24</string>
     <string name="ui_profile_long_press_hint">タップで詳細 · 長押しで編集</string>
+
+    <!-- kabu.24 UI structure & information screen strings -->
+    <string name="ui_status_card_title">現在の状態とクイック操作</string>
+    <string name="ui_status_display_connected">接続中: %1$s</string>
+    <string name="ui_status_display_connected_count">外部ディスプレイ接続中 (%1$d台)</string>
+    <string name="ui_status_display_disconnected">外部ディスプレイ未接続</string>
+    <string name="ui_status_profile_active">適用中: %1$s</string>
+    <string name="ui_status_profile_none">プロファイル未適用</string>
+    <string name="ui_status_black_on">黒画面: オン</string>
+    <string name="ui_status_black_pending">黒画面: 復旧待ち</string>
+    <string name="ui_status_black_off">黒画面: オフ</string>
+    <string name="ui_status_dongle_on">ドングル保護: オン</string>
+    <string name="ui_open_quick_actions">クイック操作</string>
+    <string name="ui_quick_turn_off_now">オフにする</string>
+    <string name="ui_quick_black_toggle">黒画面切替</string>
+    <string name="ui_empty_profiles_hint">プロファイルがまだありません。右下の＋ボタンから作成するか、下のクイック操作を使えます。</string>
+    <string name="ui_quick_actions_subtitle">プロファイルを編集せずに、一時的な表示や端末設定をすぐ適用できます。</string>
+    <string name="ui_quick_option_tap_to_select">タップして値を選択</string>
+    <string name="ui_quick_lock_summary">すぐに端末の画面をロックします</string>
+    <string name="ui_quick_black_summary">本体画面の真っ黒表示を切り替えます</string>
+    <string name="ui_about_subtitle">Android の外部ディスプレイ出力・テレビモードを快適に</string>
+    <string name="ui_about_version_fmt">バージョン %1$s (build %2$d)</string>
+    <string name="ui_about_links_title">リンク・最新版</string>
+    <string name="ui_about_latest_release">最新版リリースページ（フォーク）</string>
+    <string name="ui_about_latest_release_url">https://github.com/kabukabu-a11y/SecondScreen-Next/releases</string>
+    <string name="ui_about_upstream_title">元アプリ (farmerbb/SecondScreen)</string>
+    <string name="ui_about_upstream_url">https://github.com/farmerbb/SecondScreen</string>
+    <string name="ui_about_credits_title">クレジット</string>
+    <string name="ui_about_credit_original_title">元アプリ作者</string>
+    <string name="ui_about_credit_original_body">Braden Farmer (farmerbb) — 元アプリ SecondScreen\nアプリアイコン: mayowadavid</string>
+    <string name="ui_about_credit_fork_title">フォーク開発</string>
+    <string name="ui_about_credit_fork_body">SecondScreen-Next (kabukabu-a11y) — Android 16/17 対応、Liquid Glass UI、テレビモード・黒画面機能強化</string>
+    <string name="ui_about_oss_title">採用 OSS・ライセンス</string>
+    <string name="ui_about_oss_body">• QmDeve AndroidLiquidGlassView（MIT ライセンス）\n• AndroidX AppCompat / RecyclerView / Transition（Apache 2.0）\n• Material Components for Android（Apache 2.0）\n• Shizuku API &amp; Provider（Apache 2.0）\n• Chainfire libsuperuser（Apache 2.0）\n• Apache Commons Lang / toast-compat / HiddenApiBypass / Locale API（Apache 2.0）\n• FloatingActionButton by makovkastar（MIT ライセンス）\n\nSecondScreen-Next 本体は Apache License 2.0 で提供されています。</string>
 </resources>

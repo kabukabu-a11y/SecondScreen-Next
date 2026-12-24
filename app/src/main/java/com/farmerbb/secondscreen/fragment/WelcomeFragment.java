@@ -1,4 +1,5 @@
 /* Copyright 2015 Braden Farmer
+ * Copyright 2026 kabukabu (fork UI refactor)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,33 +19,26 @@ package com.farmerbb.secondscreen.fragment;
 import android.annotation.TargetApi;
 import android.app.DialogFragment;
 import android.app.Fragment;
-import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import androidx.appcompat.app.AppCompatActivity;
 import android.view.LayoutInflater;
-import android.view.Menu;
-import android.view.MenuInflater;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import com.farmerbb.secondscreen.R;
-import com.farmerbb.secondscreen.activity.FragmentContainerActivity;
 import com.farmerbb.secondscreen.activity.MainActivity;
-import com.farmerbb.secondscreen.activity.TaskerQuickActionsActivity;
-import com.farmerbb.secondscreen.fragment.dialog.AboutDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.NewProfileDialogFragment;
 import com.farmerbb.secondscreen.ui.UiStyle;
 
-// Fragment launched as part of MainActivity.  The WelcomeFragment is shown on all devices when the
-// application is first started.  It guides the user to create a new profile.  Once a profile is
-// created, this fragment is never shown again in the single-pane layout.  However, in the dual-pane
-// layout, WelcomeFragment is shown in the right pane whenever ProfileViewFragment or
-// ProfileEditFragment is not shown.
+// Fragment launched as part of MainActivity (shown on first start or in the right
+// pane of large dual-pane devices when no profile is selected).
 public final class WelcomeFragment extends Fragment {
+
+    private int lastBottomInset = 0;
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
@@ -61,7 +55,7 @@ public final class WelcomeFragment extends Fragment {
 
         // Set values
         setRetainInstance(true);
-        setHasOptionsMenu(true);
+        setHasOptionsMenu(false);
 
         // Animate elevation change
         if(getActivity().findViewById(R.id.layoutMain).getTag().equals("main-layout-large")
@@ -111,51 +105,26 @@ public final class WelcomeFragment extends Fragment {
                 newProfileFragment.show(getFragmentManager(), "new");
             });
         }
+        if(getActivity() instanceof MainActivity)
+            lastBottomInset = ((MainActivity) getActivity()).getLastBottomInset();
+        applyBottomInset(lastBottomInset);
     }
 
     public void applyBottomInset(int bottomInsetPx) {
-        if(getView() == null)
+        lastBottomInset = bottomInsetPx;
+        if(getView() == null || getActivity() == null)
             return;
         View fab = getView().findViewById(R.id.button_floating_action_welcome);
-        if(fab != null && fab.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
-            android.widget.FrameLayout.LayoutParams lp =
-                    (android.widget.FrameLayout.LayoutParams) fab.getLayoutParams();
-            lp.bottomMargin = UiStyle.dp(getActivity(), 20) + bottomInsetPx;
+        if(fab != null && fab.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) fab.getLayoutParams();
+            lp.bottomMargin = UiStyle.dp(getActivity(), 102) + bottomInsetPx;
             fab.setLayoutParams(lp);
         }
-    }
-
-    @Override
-    public void onCreateOptionsMenu(Menu menu, MenuInflater inflater) {
-        inflater.inflate(R.menu.main, menu);
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        // Handle presses on the action bar items
-        int itemId = item.getItemId();
-
-        // Quick Actions button
-        if (itemId == R.id.action_quick) {
-            Intent intentQuick = new Intent(getActivity(), TaskerQuickActionsActivity.class);
-            intentQuick.putExtra("launched-from-app", true);
-            startActivity(intentQuick);
-            return true;
-        }
-        // Settings button
-        else if (itemId == R.id.action_settings) {
-            Intent intentSettings = new Intent(getActivity(), FragmentContainerActivity.class);
-            intentSettings.putExtra("tag", "SettingsFragment");
-            startActivity(intentSettings);
-            return true;
-        }
-        // About button
-        else if (itemId == R.id.action_about) {
-            DialogFragment aboutFragment = new AboutDialogFragment();
-            aboutFragment.show(getFragmentManager(), "about");
-            return true;
-        } else {
-            return super.onOptionsItemSelected(item);
+        View card = getView().findViewById(R.id.welcomeCard);
+        if(card != null && card.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
+            lp.bottomMargin = UiStyle.dp(getActivity(), 64) + bottomInsetPx;
+            card.setLayoutParams(lp);
         }
     }
 }

@@ -5,88 +5,230 @@
     android:layout_height="match_parent"
     android:background="@color/window_background">
 
-    <!-- Scrollable content sampled by LiquidGlassView -->
-    <LinearLayout
+    <!-- Scrollable content sampled by shared FloatingGlassNavBar -->
+    <ScrollView
         android:id="@+id/profileListContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="12dp">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
 
-        <!-- Helper banner (also keeps 10-tap debug trigger) -->
-        <TextView
-            android:id="@+id/textView1"
+        <LinearLayout
+            android:id="@+id/profileListScrollBody"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:background="@drawable/card_background"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
+            android:orientation="vertical"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
             android:paddingTop="12dp"
-            android:paddingBottom="12dp"
-            android:text="@null"
-            android:textColor="@color/text_color_secondary"
-            android:textSize="13sp" />
+            android:paddingBottom="120dp">
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <ListView
-                android:id="@+id/listView1"
+            <!-- Helper banner (also keeps 10-tap debug trigger) -->
+            <TextView
+                android:id="@+id/textView1"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:divider="@android:color/transparent"
-                android:dividerHeight="10dp"
-                android:layoutAnimation="@anim/layout_anim_profiles"
-                android:listSelector="@android:color/transparent"
-                android:paddingBottom="124dp"
-                android:scrollbarStyle="outsideOverlay" />
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/card_background"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:text="@null"
+                android:textColor="@color/text_color_secondary"
+                android:textSize="13sp" />
 
-            <!-- Empty state card -->
+            <!-- Profile cards injected dynamically -->
+            <LinearLayout
+                android:id="@+id/profileCardsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <!-- Empty state notice (hidden unless profile list is empty) -->
             <TextView
                 android:id="@+id/empty"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:layout_marginBottom="64dp"
+                android:layout_marginBottom="12dp"
                 android:background="@drawable/card_background"
                 android:gravity="center"
-                android:padding="28dp"
-                android:text="@null"
+                android:lineSpacingExtra="3dp"
+                android:padding="20dp"
+                android:text="@string/ui_empty_profiles_hint"
                 android:textColor="@color/text_color_secondary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textSize="14sp"
+                android:visibility="gone" />
 
-        </FrameLayout>
+            <!-- Prominent center status & quick-actions card -->
+            <LinearLayout
+                android:id="@+id/statusActionCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/card_background"
+                android:elevation="1dp"
+                android:orientation="vertical"
+                android:padding="18dp">
 
-    </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-    <!-- Floating action button (lifted above glass bottom bar) -->
+                    <View
+                        android:id="@+id/statusDot"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="10dp" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:letterSpacing="0.03"
+                        android:text="@string/ui_status_card_title"
+                        android:textColor="@color/primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/statusDisplayText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/ui_status_display_disconnected"
+                    android:textColor="@color/text_color_primary"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <!-- Status chips: Active profile / Black screen / Dongle -->
+                <LinearLayout
+                    android:id="@+id/statusChipsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/statusProfileChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/badge_pill_bg"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:text="@string/ui_status_profile_none"
+                        android:textColor="@color/on_primary_container"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/statusBlackChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/search_pill_bg"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/ui_status_black_off"
+                            android:textColor="@color/text_color_secondary"
+                            android:textSize="11.5sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/statusDongleChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/search_pill_bg"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/ui_status_dongle_on"
+                            android:textColor="@color/text_color_secondary"
+                            android:textSize="11.5sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Action trigger buttons (separated from bottom navigation bar) -->
+                <LinearLayout
+                    android:id="@+id/statusButtonsRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnQuickActions"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1"
+                        android:stateListAnimator="@null"
+                        android:text="@string/ui_open_quick_actions"
+                        android:textAllCaps="false"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnQuickBlack"
+                        android:layout_width="wrap_content"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="8dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
+                        android:text="@string/ui_quick_black_toggle"
+                        android:textAllCaps="false"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/btnQuickTurnOff"
+                        android:layout_width="wrap_content"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="8dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
+                        android:text="@string/ui_quick_turn_off_now"
+                        android:textAllCaps="false"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Floating action button (lifted above shared bottom nav bar) -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/button_floating_action"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="20dp"
-        android:layout_marginBottom="96dp"
+        android:layout_marginBottom="102dp"
         android:contentDescription="@string/action_new" />
-
-    <!-- Floating LiquidGlass bottom action bar host -->
-    <FrameLayout
-        android:id="@+id/profileGlassBarHost"
-        android:layout_width="match_parent"
-        android:layout_height="62dp"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="20dp" />
 
 </FrameLayout>

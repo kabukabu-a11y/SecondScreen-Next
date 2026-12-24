@@ -225,7 +225,17 @@ public final class UiStyle {
         void onBottomInset(int bottomInsetPx);
     }
 
+    public interface ImeVisibilityListener {
+        void onImeVisibilityChanged(boolean imeVisible);
+    }
+
     public static void applyEdgeToEdge(AppCompatActivity activity, BottomInsetListener bottomListener) {
+        applyEdgeToEdge(activity, bottomListener, null);
+    }
+
+    public static void applyEdgeToEdge(AppCompatActivity activity,
+                                       BottomInsetListener bottomListener,
+                                       ImeVisibilityListener imeListener) {
         Window window = activity.getWindow();
         if (window == null)
             return;
@@ -253,6 +263,8 @@ public final class UiStyle {
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
             v.setPadding(bars.left, bars.top, bars.right, ime.bottom);
+            if (imeListener != null)
+                imeListener.onImeVisibilityChanged(ime.bottom > bars.bottom);
             if (bottomListener != null)
                 bottomListener.onBottomInset(Math.max(0, bars.bottom - ime.bottom));
             return windowInsets;

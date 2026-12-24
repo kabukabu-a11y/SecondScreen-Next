@@ -53,6 +53,7 @@ public final class ProfileViewFragment extends Fragment {
     String left;
     String right;
     int n;
+    private int lastBottomInset = 0;
 
     /* The activity that creates an instance of this fragment must
      * implement this interface in order to receive event call backs. */
@@ -94,6 +95,21 @@ public final class ProfileViewFragment extends Fragment {
         super.onActivityCreated(savedInstanceState);
 
         new Handler().post(this::showUI);
+        if(getActivity() instanceof MainActivity)
+            lastBottomInset = ((MainActivity) getActivity()).getLastBottomInset();
+        applyBottomInset(lastBottomInset);
+    }
+
+    public void applyBottomInset(int bottomInsetPx) {
+        lastBottomInset = bottomInsetPx;
+        if(getView() == null || getActivity() == null)
+            return;
+        View content = getView().findViewById(R.id.pvContent);
+        if(content != null) {
+            content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                    content.getPaddingRight(),
+                    UiStyle.dp(getActivity(), 116) + bottomInsetPx);
+        }
     }
 
     private void showUI() {
@@ -267,6 +283,7 @@ public final class ProfileViewFragment extends Fragment {
         } else if(settingsCardView != null) {
             settingsCardView.setVisibility(View.VISIBLE);
         }
+        applyBottomInset(lastBottomInset);
     }
 
     @Override
