@@ -926,6 +926,13 @@ SystemAlertPermissionDialogFragment.Listener {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !hasPreviouslyRequestedPermission) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
+        } else if(ForkFeatures.blackModeNeedsRestore(this)) {
+            // kabu.19: stuck black panel. Never lock the user out with
+            // the "unable to start" screen in this state (root/Shizuku
+            // probes can fail transiently after a long freeze, which is
+            // exactly when recovery is needed); recover and open.
+            ForkFeatures.recoverIfStuck(this);
+            showMoreDialogs();
         } else if(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || U.hasElevatedPermissions(this)
                 || U.hasElevatedPermissions(this, true))
             // Fork: force one root re-probe before giving up; a cached

@@ -19,8 +19,8 @@ android {
         //noinspection OldTargetApi
         targetSdkVersion 34
 
-        versionCode 204
-        versionName "2.9.4+kabu.18"
+        versionCode 205
+        versionName "2.9.4+kabu.19"
 
         resConfigs "en", "es", "fr", "sk", "nl", "it", "zh", "ja"
         vectorDrawables.useSupportLibrary = true

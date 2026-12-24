@@ -78,6 +78,16 @@ public final class BlackModeService extends Service {
             android.util.Log.w(ForkFeatures.TAG, "BlackModeService startForeground failed", t);
         }
         String action = intent != null ? intent.getAction() : null;
+        // kabu.19: re-arm the watchdog immediately on a check tick,
+        // before the serialized work, so the chain survives this
+        // process being killed while root commands run.
+        if (ACTION_CHECK.equals(action)) {
+            try {
+                ForkFeatures.scheduleBlackWatchdog(getApplicationContext());
+            } catch (Throwable t) {
+                android.util.Log.w(ForkFeatures.TAG, "watchdog re-arm failed", t);
+            }
+        }
         // Use the application context (this service may be destroyed while
         // the root commands run) and only stop after the work completes.
         final android.content.Context appContext = getApplicationContext();

@@ -152,6 +152,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefMain.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
         editor.putString(ForkFeatures.KEY_TV_APPS, prefMain.getString(ForkFeatures.KEY_TV_APPS, ""));
         editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
+        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, prefMain.getBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, false));
         editor.putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.getUsbDongleVidPid(prefMain));
         editor.apply();
 
@@ -172,6 +173,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("fork_autolaunch_select").setOnPreferenceClickListener(this);
             findPreference("fork_tv_apps_select").setOnPreferenceClickListener(this);
             findPreference("fork_usb_dongle").setOnPreferenceClickListener(this);
+            findPreference("fork_usb_dongle_auto_off").setOnPreferenceClickListener(this);
             findPreference("fork_usb_dongle_vid_pid").setOnPreferenceClickListener(this);
             ((ListPreference) findPreference("fork_audio_output"))
                     .setOnPreferenceChangeListener((preference, newValue) -> {
@@ -541,6 +543,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         editor.putBoolean(ForkFeatures.KEY_TV_SWITCH, prefNew.getBoolean(ForkFeatures.KEY_TV_SWITCH, false));
         editor.putString(ForkFeatures.KEY_TV_APPS, prefNew.getString(ForkFeatures.KEY_TV_APPS, ""));
         editor.putBoolean(ForkFeatures.KEY_USB_DONGLE, prefNew.getBoolean(ForkFeatures.KEY_USB_DONGLE, true));
+        editor.putBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, prefNew.getBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF, false));
         editor.putString(ForkFeatures.KEY_USB_DONGLE_VID_PID, ForkFeatures.getUsbDongleVidPid(prefNew));
         editor.apply();
 
@@ -572,6 +575,7 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         prefNewEditor.remove(ForkFeatures.KEY_TV_SWITCH);
         prefNewEditor.remove(ForkFeatures.KEY_TV_APPS);
         prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE);
+        prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF);
         prefNewEditor.remove(ForkFeatures.KEY_USB_DONGLE_VID_PID);
         prefNewEditor.apply();
     }
@@ -638,6 +642,12 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                         .putBoolean(ForkFeatures.KEY_USB_DONGLE,
                                 ((CheckBoxPreference) p).isChecked()).apply();
                 ForkFeatures.syncUsbDongleAsync(getActivity(), true);
+                break;
+            case "fork_usb_dongle_auto_off":
+                U.getPrefMain(getActivity()).edit()
+                        .putBoolean(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF,
+                                ((CheckBoxPreference) p).isChecked()).apply();
+                ForkFeatures.syncUsbDongleAsync(getActivity(), false);
                 break;
             case "fork_usb_dongle_vid_pid":
                 showUsbDongleVidPidDialog();

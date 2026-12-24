@@ -49,6 +49,9 @@
     <uses-permission-sdk-23 android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <uses-permission-sdk-23 android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission-sdk-23 android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- kabu.19: exact black-mode watchdog alarm when the user grants it;
+         falls back to inexact allow-while-idle otherwise -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission-sdk-23 android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission-sdk-23 android:name="com.farmerbb.secondscreen.support.USE_SUPPORT_LIBRARY"/>
 

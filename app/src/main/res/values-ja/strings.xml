@@ -365,6 +365,9 @@
     <string name="fork_tv_action_off">オフ</string>
     <string name="fork_tv_off_done">テレビモードを終了しました</string>
     <string name="fork_tv_notification_updating">状態を反映中...</string>
+    <string name="fork_usb_dongle_auto_off_title">画面オフのとき自動的にオフ</string>
+    <string name="fork_usb_dongle_auto_off_summary">パネル真っ黒／画面オフの間はドングル無効化を止め、画面が戻ったら再開する</string>
+    <string name="fork_tv_notification_dongle_paused">ドングル: 一時停止（画面オフ）</string>
     <string name="fork_usb_dongle_id_title">USBドングルの VID:PID</string>
     <string name="fork_usb_dongle_id_hint">4桁の16進数でベンダーIDとプロダクトIDをコロン区切りで入力してください（例: 1915:1025）。</string>
     <string name="fork_usb_dongle_id_invalid">形式が不正です。XXXX:XXXX（16進数）で入力してください（例: 1915:1025）</string>

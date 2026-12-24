@@ -104,6 +104,8 @@ public final class ForkFeatures {
     public static final String KEY_USB_DONGLE = "fork_usb_dongle";       // boolean, default true
     public static final String KEY_USB_DONGLE_ROOT_OK = "fork_usb_dongle_root_ok"; // internal
     public static final String KEY_USB_DONGLE_VID_PID = "fork_usb_dongle_vid_pid"; // "VID:PID" hex
+    // kabu.19: stop the dongle daemon while the screen is off (default off)
+    public static final String KEY_USB_DONGLE_AUTO_OFF = "fork_usb_dongle_auto_off"; // boolean, default false
     public static final String USB_DONGLE_VID = "1915";
     public static final String USB_DONGLE_PID = "1025";
     public static final String DEFAULT_USB_DONGLE_VID_PID = USB_DONGLE_VID + ":" + USB_DONGLE_PID;
@@ -861,6 +863,8 @@ public final class ForkFeatures {
             requestTileUpdate(context);
             scheduleBlackFailsafe(context);
             scheduleBlackWatchdog(context);
+            // kabu.19: screen-off auto-off for the dongle daemon
+            syncUsbDongle(context, false);
             updateTvNotification(context);
             if (prefMain.getBoolean(KEY_TOUCH_GUARD, false))
                 startTouchGuard(context);
@@ -939,6 +943,8 @@ public final class ForkFeatures {
                     .putBoolean(KEY_BLACK_ACTIVE, false)
                     .remove(KEY_BLACK_PENDING);
             editor.commit();
+            // kabu.19: panel back on -> resume dongle daemon if auto-off
+            syncUsbDongle(context, false);
         }
         requestTileUpdate(context);
         updateTvNotification(context);
@@ -1034,6 +1040,11 @@ public final class ForkFeatures {
             updateTvNotification(appContext);
             return;
         }
+        // kabu.19: re-arm the watchdog and revive the connection service
+        // even when a display is still connected, so a later unplug is
+        // not missed if the original alarm chain died while frozen.
+        scheduleBlackWatchdog(appContext);
+        ensureDisplayConnectionService(appContext);
         DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0) {
@@ -1499,7 +1510,10 @@ public final class ForkFeatures {
     // onDisplayRemoved may never be delivered. AlarmManager (not a
     // Handler) so it survives process death; the service start is allowed
     // via the allow-while-idle temporary allowlist.
-    private static final long BLACK_WATCHDOG_MS = 5 * 60_000L;
+    // kabu.19: 10 minutes, not 5. setAndAllowWhileIdle is quota-limited
+    // in Doze to roughly one alarm per 9 minutes per app, so a 5-minute
+    // chain gets deferred and can look dead after half a day frozen.
+    private static final long BLACK_WATCHDOG_MS = 10 * 60_000L;
 
     private static PendingIntent blackWatchdogIntent(Context context, int flags) {
         // Use getForegroundService on API 26+ to match BlackModeService's
@@ -1516,10 +1530,45 @@ public final class ForkFeatures {
             return;
         long at = android.os.SystemClock.elapsedRealtime() + BLACK_WATCHDOG_MS;
         PendingIntent pi = blackWatchdogIntent(context, PendingIntent.FLAG_UPDATE_CURRENT);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-            am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
-        else
-            am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        // kabu.19: exact allow-while-idle when permitted (not subject to
+        // the inexact Doze quota, and an exact alarm is a foreground-
+        // service start exemption); fall back to inexact otherwise.
+        boolean exact = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(
+                        android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+                exact = true;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "black watchdog exact alarm failed, falling back", t);
+        }
+        if (!exact) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+                am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            else
+                am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        }
+        Log.i(TAG, "black watchdog armed in " + (BLACK_WATCHDOG_MS / 60000)
+                + "min exact=" + exact);
+    }
+
+    // kabu.19: revive DisplayConnectionService (display listener) from
+    // watchdog / recovery paths. Best-effort: background FGS starts can
+    // be denied, in which case the watchdog alarm remains the safety net.
+    public static void ensureDisplayConnectionService(Context context) {
+        try {
+            Intent intent = new Intent(context,
+                    com.farmerbb.secondscreen.service.DisplayConnectionService.class);
+            intent.putExtra("start_foreground", true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                context.startForegroundService(intent);
+            else
+                context.startService(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "ensureDisplayConnectionService failed", t);
+        }
     }
 
     private static void cancelBlackWatchdog(Context context) {
@@ -1538,6 +1587,13 @@ public final class ForkFeatures {
     public static void blackWatchdogTick(Context context) {
         if (!blackModeNeedsRestore(context))
             return;
+        // kabu.19: re-arm FIRST, before any root work. The old order
+        // re-armed only at the end, so one tick that was killed/frozen
+        // mid-restore (or whose FGS start was denied) ended the chain
+        // forever and a later unplug was never noticed. A verified
+        // restore below cancels this alarm again.
+        scheduleBlackWatchdog(context);
+        ensureDisplayConnectionService(context);
         DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0) {
@@ -1634,6 +1690,33 @@ public final class ForkFeatures {
         return U.getPrefMain(context).getBoolean(KEY_USB_DONGLE, true);
     }
 
+    // kabu.19: optional auto-off while the screen is off. "Screen off"
+    // is the black panel (bl_power) or the device not being interactive.
+    public static boolean usbDongleAutoOff(Context context) {
+        return U.getPrefMain(context).getBoolean(KEY_USB_DONGLE_AUTO_OFF, false);
+    }
+
+    public static boolean usbDongleScreenOff(Context context) {
+        if (blackModeNeedsRestore(context))
+            return true;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    context.getSystemService(Context.POWER_SERVICE);
+            return pm != null && !pm.isInteractive();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    // What the daemon should actually be doing right now. The user
+    // toggle (usbDongleEnabled) is unchanged by auto-off pauses, so the
+    // notification button keeps showing the user's setting; only the
+    // daemon stops/resumes.
+    public static boolean usbDongleEffectiveEnabled(Context context) {
+        return usbDongleEnabled(context)
+                && !(usbDongleAutoOff(context) && usbDongleScreenOff(context));
+    }
+
     public static void syncUsbDongleAsync(final Context context, final boolean showToast) {
         final Context appContext = context.getApplicationContext();
         runAsync(() -> syncUsbDongle(appContext, showToast));
@@ -1642,7 +1725,7 @@ public final class ForkFeatures {
     // Blocking; call from a background thread (or via syncUsbDongleAsync).
     public static void syncUsbDongle(Context context, boolean showToast) {
         SharedPreferences prefMain = U.getPrefMain(context);
-        boolean enabled = usbDongleEnabled(context);
+        boolean enabled = usbDongleEffectiveEnabled(context);
         try {
             if (enabled) {
                 String vidPid = getUsbDongleVidPid(prefMain);
@@ -1756,9 +1839,12 @@ public final class ForkFeatures {
                 text.append(" / ").append(context.getString(black
                         ? R.string.fork_tv_notification_black_on
                         : R.string.fork_tv_notification_black_off));
-                text.append(" / ").append(context.getString(usbDongleEnabled(context)
-                        ? R.string.fork_tv_notification_dongle_on
-                        : R.string.fork_tv_notification_dongle_off));
+                text.append(" / ").append(context.getString(
+                        !usbDongleEnabled(context)
+                                ? R.string.fork_tv_notification_dongle_off
+                                : usbDongleEffectiveEnabled(context)
+                                        ? R.string.fork_tv_notification_dongle_on
+                                        : R.string.fork_tv_notification_dongle_paused));
             }
             Intent mainIntent = new Intent(context,
                     com.farmerbb.secondscreen.activity.MainActivity.class);

@@ -19,6 +19,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.hardware.display.DisplayManager;
@@ -177,6 +178,16 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         return count;
     }
 
+    // kabu.19: dongle daemon auto-off on screen off / resume on screen on
+    private final android.content.BroadcastReceiver screenReceiver =
+            new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (ForkFeatures.usbDongleAutoOff(context))
+                        ForkFeatures.syncUsbDongleAsync(context, false);
+                }
+            };
+
     private final ServiceBinder binder = new ServiceBinder() {
         @Override
         public ServiceInterface getService() {
@@ -197,6 +208,18 @@ public final class DisplayConnectionService extends Service implements ServiceIn
             if(isExternalDisplay(display))
                 externalIds.add(display.getDisplayId());
         manager.registerDisplayListener(listener, null);
+        // kabu.19: screen on/off drives the dongle daemon auto-off option
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter();
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            registerReceiver(screenReceiver, filter);
+        } catch (Throwable t) {
+            android.util.Log.w(ForkFeatures.TAG, "screen receiver failed", t);
+        }
+        // kabu.19: if black mode was left on, make sure the watchdog
+        // chain is armed even if this service was dead for a while.
+        ForkFeatures.scheduleBlackWatchdog(this);
         // Fork kabu.15: pre-warm Shizuku/HOME resolution for fast switching
         ForkFeatures.warmUp(this);
         // Fork kabu.16: a disconnect that happened while this service was
@@ -242,10 +265,18 @@ public final class DisplayConnectionService extends Service implements ServiceIn
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        // START_STICKY restarts deliver a null intent.
-        if(intent != null && intent.getBooleanExtra("start_foreground", false))
+        // kabu.19: always promote to foreground, including START_STICKY
+        // restarts (null intent). Previously a sticky restart after the
+        // process was killed came back as a plain background service:
+        // it could be frozen/killed again within hours, the display
+        // listener died with it, and a cable unplug after half a day
+        // was never delivered. Best-effort if the system denies it.
+        try {
             startForeground();
-
+        } catch (Throwable t) {
+            android.util.Log.w(ForkFeatures.TAG,
+                    "DisplayConnectionService startForeground failed", t);
+        }
         return START_STICKY;
     }
 
@@ -253,6 +284,9 @@ public final class DisplayConnectionService extends Service implements ServiceIn
     public void onDestroy() {
         DisplayManager manager = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         manager.unregisterDisplayListener(listener);
+        try {
+            unregisterReceiver(screenReceiver);
+        } catch (Throwable ignored) {}
 
         // Fork: never leave the panel powered down when this service stops.
         // kabu.16: unconditional (idempotent) restore. With the listener gone

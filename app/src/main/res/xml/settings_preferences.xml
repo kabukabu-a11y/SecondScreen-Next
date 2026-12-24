@@ -176,6 +176,12 @@
         android:key="fork_usb_dongle"
         android:summary="@string/fork_usb_dongle_summary"
         android:title="@string/fork_usb_dongle_title" />
+    <CheckBoxPreference
+        android:defaultValue="false"
+        android:dependency="fork_usb_dongle"
+        android:key="fork_usb_dongle_auto_off"
+        android:summary="@string/fork_usb_dongle_auto_off_summary"
+        android:title="@string/fork_usb_dongle_auto_off_title" />
     <Preference
         android:dependency="fork_usb_dongle"
         android:key="fork_usb_dongle_vid_pid"
