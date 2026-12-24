@@ -458,18 +458,22 @@
     <string name="fork_black_delay_title">本体画面をオフにするまでの時間</string>
     <string-array name="fork_black_delay_entries">
         <item>即時</item>
-        <item>3秒後</item>
-        <item>5秒後</item>
-        <item>10秒後</item>
-        <item>30秒後</item>
+        <item>10分後</item>
+        <item>30分後</item>
+        <item>1時間後</item>
+        <item>3時間後</item>
+        <item>8時間後</item>
+        <item>1日後</item>
         <item>しない</item>
     </string-array>
     <string-array name="fork_black_delay_values">
         <item>0</item>
-        <item>3</item>
-        <item>5</item>
-        <item>10</item>
-        <item>30</item>
+        <item>600</item>
+        <item>1800</item>
+        <item>3600</item>
+        <item>10800</item>
+        <item>28800</item>
+        <item>86400</item>
         <item>-1</item>
     </string-array>
 </resources>

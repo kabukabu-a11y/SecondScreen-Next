@@ -986,7 +986,7 @@ public final class ForkFeatures {
             int val = Integer.parseInt(raw.trim());
             if (val < 0)
                 return -1;
-            return Math.min(val, 300);
+            return Math.min(val, 86400);
         } catch (NumberFormatException e) {
             return 0;
         }
