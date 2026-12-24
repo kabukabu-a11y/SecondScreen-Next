@@ -376,4 +376,8 @@
     <string name="fork_usb_dongle_id_hint">Enter 4-digit hex vendor and product IDs separated by a colon (e.g. 1915:1025).</string>
     <string name="fork_usb_dongle_id_invalid">Invalid format. Use XXXX:XXXX hex (e.g. 1915:1025)</string>
     <string name="fork_usb_dongle_id_reset">Reset</string>
+    <string name="fork_exact_alarm_title">Exact alarm permission (watchdog)</string>
+    <string name="fork_exact_alarm_granted">Granted: watchdog runs every 10 min even in Doze</string>
+    <string name="fork_exact_alarm_denied">Not granted: falling back to inexact alarm (tap to allow)</string>
+    <string name="fork_exact_alarm_not_needed">Not required on this Android version</string>
 </resources>

@@ -186,6 +186,9 @@
         android:dependency="fork_usb_dongle"
         android:key="fork_usb_dongle_vid_pid"
         android:title="@string/fork_usb_dongle_id_title" />
+    <Preference
+        android:key="fork_exact_alarm"
+        android:title="@string/fork_exact_alarm_title" />
 
     <CheckBoxPreference
         android:defaultValue="false"

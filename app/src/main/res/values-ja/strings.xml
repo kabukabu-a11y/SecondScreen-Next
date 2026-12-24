@@ -372,4 +372,8 @@
     <string name="fork_usb_dongle_id_hint">4桁の16進数でベンダーIDとプロダクトIDをコロン区切りで入力してください（例: 1915:1025）。</string>
     <string name="fork_usb_dongle_id_invalid">形式が不正です。XXXX:XXXX（16進数）で入力してください（例: 1915:1025）</string>
     <string name="fork_usb_dongle_id_reset">初期値に戻す</string>
+    <string name="fork_exact_alarm_title">正確なアラームの許可（ウォッチドッグ）</string>
+    <string name="fork_exact_alarm_granted">許可済み：Doze中でも10分ごとに確実にチェックします</string>
+    <string name="fork_exact_alarm_denied">未許可：省電力フォールバックで動作中（タップで許可画面へ）</string>
+    <string name="fork_exact_alarm_not_needed">このAndroidバージョンでは不要です</string>
 </resources>

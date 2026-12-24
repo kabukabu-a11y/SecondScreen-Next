@@ -214,9 +214,8 @@ SystemAlertPermissionDialogFragment.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Fork: self-recover a stuck black panel (cable unplugged while
-        // asleep) before anything else, so the app opens normally.
-        ForkFeatures.recoverIfStuck(this);
+        // Fork: recovery runs in onResume() (debounced) to avoid
+        // duplicate async restores and repeated toasts on cold start.
         setContentView(R.layout.activity_main);
 
         if(savedInstanceState != null) {
@@ -931,7 +930,6 @@ SystemAlertPermissionDialogFragment.Listener {
             // the "unable to start" screen in this state (root/Shizuku
             // probes can fail transiently after a long freeze, which is
             // exactly when recovery is needed); recover and open.
-            ForkFeatures.recoverIfStuck(this);
             showMoreDialogs();
         } else if(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || U.hasElevatedPermissions(this)
                 || U.hasElevatedPermissions(this, true))

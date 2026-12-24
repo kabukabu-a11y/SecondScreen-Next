@@ -293,6 +293,22 @@ public final class ForkFeatures {
                 return t;
             });
 
+    // kabu.20: auto-launch gets its own urgent-priority thread so the
+    // selected app opens immediately on connect without waiting behind
+    // IME/audio/overscan/charge/dongle shell work.
+    private static final ExecutorService AUTOLAUNCH_EXECUTOR =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(() -> {
+                    android.os.Process.setThreadPriority(
+                            android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
+                    r.run();
+                }, "SecondScreenAutoLaunch");
+                t.setDaemon(true);
+                return t;
+            });
+
+    private static volatile long lastRecoverAttemptMs = 0L;
+
     // Pre-warm the Shizuku binder check and HOME resolution when the
     // connection service starts, so the first connect does not pay for it.
     public static void warmUp(final Context context) {
@@ -318,8 +334,17 @@ public final class ForkFeatures {
 
     public static void onDisplayConnected(final Context context, final int displayId) {
         final Context appContext = context.getApplicationContext();
+        final SharedPreferences prefsNow = U.getPrefMain(appContext);
+        final String autolaunchPkg = prefsNow.getString(KEY_AUTOLAUNCH_PKG, "");
+        final boolean hasAutolaunch = autolaunchPkg != null && !autolaunchPkg.isEmpty() && displayId >= 0;
+        final boolean autolaunchIsTvApp = hasAutolaunch
+                && prefsNow.getBoolean(KEY_TV_SWITCH, false)
+                && getTvApps(prefsNow).contains(autolaunchPkg);
+        // kabu.20: launch the selected app FIRST on its own urgent thread.
+        if (hasAutolaunch)
+            AUTOLAUNCH_EXECUTOR.execute(() -> autoLaunchAppNow(appContext, displayId, autolaunchPkg, autolaunchIsTvApp));
         // Launcher first, on its own priority thread (kabu.15).
-        if (U.getPrefMain(appContext).getBoolean(KEY_LAUNCHER_SWITCH, false))
+        if (prefsNow.getBoolean(KEY_LAUNCHER_SWITCH, false))
             LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, true));
         runAsync(() -> {
             SharedPreferences prefMain = U.getPrefMain(appContext);
@@ -334,10 +359,11 @@ public final class ForkFeatures {
                 applyChargeLimit(appContext, true);
             // kabu.16: force-stop the TV-UI apps before auto-launch, so an
             // auto-launched app starts fresh in the new mode.
-            applyTvMode(appContext, true);
+            // kabu.20: skip the auto-launched package if it was already
+            // force-stopped and launched on AUTOLAUNCH_EXECUTOR.
+            applyTvMode(appContext, true, autolaunchIsTvApp ? autolaunchPkg : null);
             syncUsbDongle(appContext, false);
             updateTvNotification(appContext);
-            autoLaunchApp(appContext, displayId);
             if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
                 if ("panel".equals(prefMain.getString(KEY_BLACK_MODE, "clock")))
                     setBlackMode(appContext, true, false);
@@ -1048,6 +1074,10 @@ public final class ForkFeatures {
         DisplayManager dm = (DisplayManager) appContext.getSystemService(Context.DISPLAY_SERVICE);
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastRecoverAttemptMs < 3000L)
+                return;
+            lastRecoverAttemptMs = now;
             Log.w(TAG, "recoverIfStuck: black state with no external display, restoring");
             runAsync(() -> {
                 restoreBlackMode(appContext, true, "recover");
@@ -1337,33 +1367,56 @@ public final class ForkFeatures {
 
     // ------------------------------------------------ kabu.13: auto launch
 
-    // Launches the configured app on the external display shortly after
-    // connect (delay lets the profile/resolution change settle first).
-    private static void autoLaunchApp(final Context context, final int displayId) {
-        final String pkg = U.getPrefMain(context).getString(KEY_AUTOLAUNCH_PKG, "");
-        if (pkg == null || pkg.isEmpty() || displayId < 0)
-            return;
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            try {
-                Intent intent = context.getPackageManager()
-                        .getLaunchIntentForPackage(pkg);
-                if (intent == null) {
-                    Log.w(TAG, "auto-launch: no launch intent for " + pkg);
+    // kabu.20: launch the selected app immediately on the external display.
+    // Handles Android 14+ BAL restrictions via Shizuku/root `am start` fallback
+    // and supports TV-only apps via getLeanbackLaunchIntentForPackage().
+    private static void autoLaunchAppNow(final Context context, final int displayId,
+                                         final String pkg, final boolean forceStopFirst) {
+        try {
+            if (forceStopFirst) {
+                runRoot("setprop " + TV_FLAG_PROP + " 1");
+                ShellResult stop = runRoot("am force-stop " + pkg);
+                if (!stop.ok())
+                    runShell("am force-stop " + pkg);
+            }
+            PackageManager pm = context.getPackageManager();
+            Intent intent = pm.getLaunchIntentForPackage(pkg);
+            if (intent == null)
+                intent = pm.getLeanbackLaunchIntentForPackage(pkg);
+            if (intent == null) {
+                Log.w(TAG, "auto-launch: no launch intent for " + pkg);
+                return;
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            ComponentName comp = intent.getComponent();
+            if (comp != null && (shizukuGranted() || Superuser.getInstance().available(false))) {
+                String cmd = "am start --display " + displayId
+                        + " -f 0x10200000 -n " + comp.flattenToShortString();
+                ShellResult r = runShell(cmd);
+                if (r.ok() && !r.output.contains("Error")) {
+                    Log.i(TAG, "auto-launched (shell) " + pkg + " on display " + displayId);
                     return;
                 }
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    ActivityOptions options = ActivityOptions.makeBasic();
-                    options.setLaunchDisplayId(displayId);
-                    context.startActivity(intent, options.toBundle());
-                } else {
-                    context.startActivity(intent);
-                }
-                Log.i(TAG, "auto-launched " + pkg + " on display " + displayId);
-            } catch (Throwable t) {
-                Log.w(TAG, "auto-launch failed for " + pkg, t);
+                Log.w(TAG, "auto-launch shell failed (" + r.output + "), trying startActivity");
             }
-        }, 1500);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ActivityOptions options = ActivityOptions.makeBasic();
+                options.setLaunchDisplayId(displayId);
+                if (Build.VERSION.SDK_INT >= 34) {
+                    try {
+                        ActivityOptions.class
+                                .getMethod("setPendingIntentBackgroundActivityStartMode", int.class)
+                                .invoke(options, 1 /* MODE_BACKGROUND_ACTIVITY_START_ALLOWED */);
+                    } catch (Throwable ignored) {}
+                }
+                context.startActivity(intent, options.toBundle());
+            } else {
+                context.startActivity(intent);
+            }
+            Log.i(TAG, "auto-launched " + pkg + " on display " + displayId);
+        } catch (Throwable t) {
+            Log.w(TAG, "auto-launch failed for " + pkg, t);
+        }
     }
 
     // -------------------------------------- kabu.16: remote (mouse) input
@@ -1450,6 +1503,10 @@ public final class ForkFeatures {
     }
 
     private static void applyTvMode(Context context, boolean connected) {
+        applyTvMode(context, connected, null);
+    }
+
+    private static void applyTvMode(Context context, boolean connected, String skipPkg) {
         SharedPreferences prefMain = U.getPrefMain(context);
         try {
             if (connected && !prefMain.getBoolean(KEY_TV_SWITCH, false))
@@ -1477,6 +1534,10 @@ public final class ForkFeatures {
             for (String pkg : apps) {
                 if (pkg.equals(context.getPackageName()))
                     continue;
+                if (skipPkg != null && pkg.equals(skipPkg)) {
+                    stopped++;
+                    continue;
+                }
                 ShellResult r = runRoot("am force-stop " + pkg);
                 if (!r.ok())
                     r = runShell("am force-stop " + pkg);
@@ -1587,12 +1648,7 @@ public final class ForkFeatures {
     public static void blackWatchdogTick(Context context) {
         if (!blackModeNeedsRestore(context))
             return;
-        // kabu.19: re-arm FIRST, before any root work. The old order
-        // re-armed only at the end, so one tick that was killed/frozen
-        // mid-restore (or whose FGS start was denied) ended the chain
-        // forever and a later unplug was never noticed. A verified
-        // restore below cancels this alarm again.
-        scheduleBlackWatchdog(context);
+        // Watchdog is already re-armed at the start of BlackModeService.onStartCommand().
         ensureDisplayConnectionService(context);
         DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
@@ -1697,8 +1753,13 @@ public final class ForkFeatures {
     }
 
     public static boolean usbDongleScreenOff(Context context) {
+        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+        int external = com.farmerbb.secondscreen.service.DisplayConnectionService
+                .countExternalDisplays(dm);
+        // kabu.20: while watching on an external display in black mode,
+        // keep the 2.4G remote dongle awake.
         if (blackModeNeedsRestore(context))
-            return true;
+            return external == 0;
         try {
             android.os.PowerManager pm = (android.os.PowerManager)
                     context.getSystemService(Context.POWER_SERVICE);

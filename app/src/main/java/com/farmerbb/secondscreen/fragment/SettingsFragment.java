@@ -18,6 +18,7 @@ package com.farmerbb.secondscreen.fragment;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -175,6 +176,9 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
             findPreference("fork_usb_dongle").setOnPreferenceClickListener(this);
             findPreference("fork_usb_dongle_auto_off").setOnPreferenceClickListener(this);
             findPreference("fork_usb_dongle_vid_pid").setOnPreferenceClickListener(this);
+            Preference exactAlarm = findPreference("fork_exact_alarm");
+            if(exactAlarm != null)
+                exactAlarm.setOnPreferenceClickListener(this);
             ((ListPreference) findPreference("fork_audio_output"))
                     .setOnPreferenceChangeListener((preference, newValue) -> {
                         U.getPrefMain(getActivity()).edit()
@@ -307,6 +311,21 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
         Preference usbDongleId = findPreference("fork_usb_dongle_vid_pid");
         if(usbDongleId != null)
             usbDongleId.setSummary(ForkFeatures.getUsbDongleVidPid(prefMain));
+        Preference exactAlarm = findPreference("fork_exact_alarm");
+        if(exactAlarm != null) {
+            if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                android.app.AlarmManager am = (android.app.AlarmManager)
+                        getActivity().getSystemService(Context.ALARM_SERVICE);
+                boolean granted = am != null && am.canScheduleExactAlarms();
+                exactAlarm.setEnabled(true);
+                exactAlarm.setSummary(granted
+                        ? R.string.fork_exact_alarm_granted
+                        : R.string.fork_exact_alarm_denied);
+            } else {
+                exactAlarm.setEnabled(false);
+                exactAlarm.setSummary(R.string.fork_exact_alarm_not_needed);
+            }
+        }
         Preference blackAuto = findPreference("fork_black_auto");
         if(!ForkFeatures.blackModeSupported()) {
             blackAuto.setEnabled(false);
@@ -651,6 +670,15 @@ public final class SettingsFragment extends PreferenceFragment implements OnPref
                 break;
             case "fork_usb_dongle_vid_pid":
                 showUsbDongleVidPidDialog();
+                break;
+            case "fork_exact_alarm":
+                if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                android.net.Uri.parse("package:" + getActivity().getPackageName()));
+                        startActivity(i);
+                    } catch (Throwable ignored) {}
+                }
                 break;
             case "fork_ime_switch":
             case "fork_launcher_switch":
