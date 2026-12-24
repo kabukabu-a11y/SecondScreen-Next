@@ -974,8 +974,8 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             case ForkFeatures.KEY_AUDIO_OUTPUT:
             case ForkFeatures.KEY_DISPLAY_TARGET:
             case ForkFeatures.KEY_INPUT_TARGET: return "auto";
+            case ForkFeatures.KEY_BLACK_DELAY_SEC: return "default";
             case ForkFeatures.KEY_OVERSCAN_EXPAND:
-            case ForkFeatures.KEY_BLACK_DELAY_SEC:
             case ForkFeatures.KEY_BLACK_FAILSAFE_HOURS:
             case ForkFeatures.KEY_POINTER_SPEED: return "0";
             default: return "";

@@ -975,21 +975,37 @@ public final class ForkFeatures {
 
     // --------------------------------------------------------- black clock
 
-    // kabu.27: parse black-screen delay option ("0" = immediate, "-1" = never).
-    public static int getBlackDelaySeconds(SharedPreferences prefs) {
-        if (prefs == null)
-            return 0;
-        String raw = prefs.getString(KEY_BLACK_DELAY_SEC, "0");
-        if (raw == null || raw.isEmpty())
-            return 0;
+    // kabu.27: black-screen delay option. "default" (the default) follows
+    // the device screen-off timeout, "-1" is off, otherwise seconds.
+    public static int getBlackDelaySeconds(Context context, SharedPreferences prefs) {
+        String raw = prefs != null ? prefs.getString(KEY_BLACK_DELAY_SEC, "default") : "default";
+        if (raw == null || raw.isEmpty() || "default".equals(raw) || "0".equals(raw))
+            return deviceDefaultBlackDelaySeconds(context);
         try {
             int val = Integer.parseInt(raw.trim());
             if (val < 0)
                 return -1;
             return Math.min(val, 86400);
         } catch (NumberFormatException e) {
-            return 0;
+            return deviceDefaultBlackDelaySeconds(context);
         }
+    }
+
+    private static int deviceDefaultBlackDelaySeconds(Context context) {
+        long timeoutMs = 60000;
+        if (context != null) {
+            // While a profile is loaded the system timeout may be raised to
+            // "always on"; the original value is saved in prefCurrent.
+            SharedPreferences prefCurrent = U.getPrefCurrent(context);
+            if (prefCurrent.contains("screen_timeout_system"))
+                timeoutMs = prefCurrent.getInt("screen_timeout_system", 60000);
+            else
+                timeoutMs = Settings.System.getInt(context.getContentResolver(),
+                        Settings.System.SCREEN_OFF_TIMEOUT, 60000);
+        }
+        if (timeoutMs <= 0 || timeoutMs >= 86400000L)
+            return -1;
+        return (int) Math.max(1, timeoutMs / 1000);
     }
 
     // Cancels any pending delayed black-screen activation and advances the
@@ -1007,7 +1023,7 @@ public final class ForkFeatures {
 
     private static void scheduleAutoBlack(final Context appContext, final int displayId,
                                           SharedPreferences prefs) {
-        int delaySec = getBlackDelaySeconds(prefs);
+        int delaySec = getBlackDelaySeconds(appContext, prefs);
         if (delaySec < 0) {
             cancelPendingBlackDelay("delay-disabled");
             Log.i(TAG, "auto black skipped (delay option set to never)");
@@ -1042,7 +1058,7 @@ public final class ForkFeatures {
                 }
                 SharedPreferences latest = U.getPrefMain(appContext);
                 if (!latest.getBoolean(KEY_BLACK_AUTO, false)
-                        || getBlackDelaySeconds(latest) < 0) {
+                        || getBlackDelaySeconds(appContext, latest) < 0) {
                     Log.i(TAG, "delayed auto black aborted: setting changed");
                     return;
                 }
