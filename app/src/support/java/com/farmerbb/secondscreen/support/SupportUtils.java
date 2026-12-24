@@ -22,6 +22,7 @@ import android.content.ServiceConnection;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.view.WindowManager;
 
 public final class SupportUtils {
@@ -38,8 +39,10 @@ public final class SupportUtils {
                 ServiceInterface myService = binder.getService();
 
                 if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent);
-                    myService.startForeground();
+                    try {
+                        context.startForegroundService(intent);
+                        myService.startForeground();
+                    } catch (IllegalStateException ignored) {}
                 } else
                     context.startService(intent);
 
@@ -61,7 +64,11 @@ public final class SupportUtils {
         } catch (RuntimeException ignored) {
             if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 intent.putExtra("start_foreground", true);
-                new Handler().post(() -> context.startForegroundService(intent));
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    try {
+                        context.startForegroundService(intent);
+                    } catch (IllegalStateException ignored) {}
+                });
             } else
                 context.startService(intent);
         }

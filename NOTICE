@@ -12,3 +12,7 @@ This app uses code derived from the FloatingActionButton [https://github.com/mak
 This app uses graphical assets from the following sources, licensed under CC-BY-3.0 [http://creativecommons.org/licenses/by/3.0/]:
 - Android robot (Google) [http://developer.android.com/distribute/tools/promote/brand.html]
 - Android Asset Studio for Material Design [http://shreyasachar.github.io/AndroidAssetStudio/]
+
+This app also uses:
+- AndroidLiquidGlassView [https://github.com/QmDeve/AndroidLiquidGlassView], licensed under the MIT License.
+- AndroidX RecyclerView and Transition, licensed under Apache 2.0.

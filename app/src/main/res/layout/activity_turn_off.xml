@@ -80,20 +80,25 @@ limitations under the License.
             <Button
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@android:color/transparent"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:text="@string/action_close"
-                android:gravity="bottom|end"
+                android:textAllCaps="false"
+                android:gravity="center"
                 android:textColor="@color/close_button"
                 android:id="@+id/turnOffButtonSecondary" />
 
             <Button
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingStart="24dp"
-                android:background="@android:color/transparent"
+                android:layout_marginStart="12dp"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:background="@drawable/pl_button"
+                android:stateListAnimator="@null"
                 android:text="@string/action_turn_off"
-                android:gravity="bottom|end"
-                android:textColor="@color/close_button"
+                android:textAllCaps="false"
+                android:gravity="center"
+                android:textColor="@color/on_primary"
                 android:id="@+id/turnOffButtonPrimary" />
 
             </LinearLayout>

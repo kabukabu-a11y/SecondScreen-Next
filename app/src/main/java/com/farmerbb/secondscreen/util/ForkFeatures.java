@@ -420,15 +420,23 @@ public final class ForkFeatures {
     private static final String NO_CUTOUT_OVERLAY =
             "com.android.internal.display.cutout.emulation.noCutout";
     private static final String KEY_NO_CUTOUT_WAS_ON = "fork_no_cutout_was_on";
+    private static final String KEY_SB_OVERLAY_APPLIED = "fork_sb_overlay_applied";
+
+    public static boolean hasOverscanExpandLeftover(Context context) {
+        SharedPreferences prefMain = U.getPrefMain(context);
+        return prefMain.getBoolean(KEY_SB_OVERLAY_APPLIED, false)
+                || prefMain.contains(KEY_NO_CUTOUT_WAS_ON);
+    }
 
     public static void applyOverscanExpand(final Context context, boolean connected) {
-        String pref = U.getPrefMain(context).getString(KEY_OVERSCAN_EXPAND, "0");
+        SharedPreferences prefMain = U.getPrefMain(context);
+        String pref = prefMain.getString(KEY_OVERSCAN_EXPAND, "0");
         int value = 0;
         try { value = Integer.parseInt(pref); } catch (Exception ignored) {}
-        if (value <= 0) return;
+        boolean hasLeftover = prefMain.getBoolean(KEY_SB_OVERLAY_APPLIED, false)
+                || prefMain.contains(KEY_NO_CUTOUT_WAS_ON);
 
-        SharedPreferences prefMain = U.getPrefMain(context);
-        if (connected) {
+        if (connected && value > 0) {
             int ok = 0;
             StringBuilder errors = new StringBuilder();
             for (String res : SB_HEIGHT_RES) {
@@ -448,20 +456,22 @@ public final class ForkFeatures {
                         .append(" identifier=").append(identifier)
                         .append(" enable=").append(r.output).append('\n');
             }
-            ShellResult list = runRoot("cmd overlay list --user 0 android");
-            boolean cutoutWasOn = list.output.contains("[x] " + NO_CUTOUT_OVERLAY);
-            prefMain.edit().putBoolean(KEY_NO_CUTOUT_WAS_ON, cutoutWasOn).apply();
-            boolean cutoutOk = cutoutWasOn || runRoot("cmd overlay enable --user 0 "
-                    + NO_CUTOUT_OVERLAY).ok();
+            if (ok > 0)
+                prefMain.edit().putBoolean(KEY_SB_OVERLAY_APPLIED, true).apply();
+            // kabu.23 fix: do NOT enable NO_CUTOUT_OVERLAY here. On Pixel,
+            // AOSP's "noCutout" emulation paints a solid black bar across the
+            // top cutout region and shifts the viewport downward, causing a
+            // black border at the top of the screen when connected to a TV.
+            // If an earlier build had turned it on (recorded as wasOn=false),
+            // disable it now so upgrading clears the stuck black bar.
+            disableNoCutoutIfAppEnabled(prefMain);
             if (errors.length() > 0) Log.w(TAG, "status bar overlay errors:\n" + errors);
             toastText(context, "ステータスバー非表示: 高さ " + ok + "/" + SB_HEIGHT_RES.length
-                    + "、ノッチ非表示 " + (cutoutOk ? "OK" : "失敗")
                     + (ok == 0 ? "（root を確認）" : ""));
-        } else {
+        } else if (value > 0 || hasLeftover) {
             for (String res : SB_HEIGHT_RES) {
                 String identifier = findOverlayIdentifier(SB_OVERLAY_PREFIX + res);
                 if (identifier == null) {
-                    Log.w(TAG, "status bar overlay not found on disable: " + res);
                     continue;
                 }
                 ShellResult r = runRoot("cmd overlay disable --user 0 " + identifier);
@@ -469,13 +479,23 @@ public final class ForkFeatures {
                     Log.w(TAG, "failed to disable overlay " + identifier
                             + " exit=" + r.exitCode + " out=" + r.output);
             }
-            if (!prefMain.getBoolean(KEY_NO_CUTOUT_WAS_ON, false)) {
-                ShellResult r = runRoot("cmd overlay disable --user 0 " + NO_CUTOUT_OVERLAY);
-                if (!r.ok())
-                    Log.w(TAG, "failed to disable noCutout overlay: " + r.output);
-            }
-            prefMain.edit().remove(KEY_NO_CUTOUT_WAS_ON).apply();
+            disableNoCutoutIfAppEnabled(prefMain);
+            prefMain.edit().remove(KEY_SB_OVERLAY_APPLIED).apply();
         }
+    }
+
+    // Disables AOSP's noCutout overlay only when an older build of this app
+    // recorded that it was previously off, so a user's manual Developer Options
+    // setting is preserved.
+    private static void disableNoCutoutIfAppEnabled(SharedPreferences prefMain) {
+        if (!prefMain.contains(KEY_NO_CUTOUT_WAS_ON))
+            return;
+        if (!prefMain.getBoolean(KEY_NO_CUTOUT_WAS_ON, false)) {
+            ShellResult r = runRoot("cmd overlay disable --user 0 " + NO_CUTOUT_OVERLAY);
+            if (!r.ok())
+                Log.w(TAG, "failed to disable noCutout overlay: " + r.output);
+        }
+        prefMain.edit().remove(KEY_NO_CUTOUT_WAS_ON).apply();
     }
 
     // Finds the full identifier (e.g. "com.android.shell:SsnHideStatusBar_x"
@@ -963,12 +983,18 @@ public final class ForkFeatures {
         }
         boolean dozeOk = panelOk && restoreDozeGestures(context);
         if (panelOk) {
-            cancelBlackFailsafe(context);
-            cancelBlackWatchdog(context);
             SharedPreferences.Editor editor = prefMain.edit()
                     .putBoolean(KEY_BLACK_ACTIVE, false)
                     .remove(KEY_BLACK_PENDING);
             editor.commit();
+            if (dozeOk) {
+                cancelBlackFailsafe(context);
+                cancelBlackWatchdog(context);
+            } else {
+                // Keep the watchdog armed so saved doze keys are retried
+                // instead of leaving blackModeNeedsRestore() stuck true.
+                scheduleBlackWatchdog(context);
+            }
             // kabu.19: panel back on -> resume dongle daemon if auto-off
             syncUsbDongle(context, false);
         }
@@ -1075,7 +1101,7 @@ public final class ForkFeatures {
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0) {
             long now = android.os.SystemClock.elapsedRealtime();
-            if (now - lastRecoverAttemptMs < 3000L)
+            if (lastRecoverAttemptMs != 0L && now - lastRecoverAttemptMs < 3000L)
                 return;
             lastRecoverAttemptMs = now;
             Log.w(TAG, "recoverIfStuck: black state with no external display, restoring");
@@ -1219,10 +1245,7 @@ public final class ForkFeatures {
     // the case where something goes wrong, and a killed process would lose a
     // Handler callback and leave the panel dark with no timer.
     private static PendingIntent failsafeIntent(Context context, int flags) {
-        Intent intent = new Intent(context, BlackModeService.class);
-        intent.setAction(BlackModeService.ACTION_OFF);
-        return PendingIntent.getService(context, 0xB1AC, intent,
-                flags | PendingIntent.FLAG_IMMUTABLE);
+        return blackServicePendingIntent(context, BlackModeService.ACTION_OFF, 0xB1AC, flags);
     }
 
     private static void scheduleBlackFailsafe(final Context context) {
@@ -1398,6 +1421,7 @@ public final class ForkFeatures {
             if (comp != null && (shizukuGranted() || Superuser.getInstance().available(false))) {
                 String cmd = "am start --display " + displayId
                         + " -f 0x10200000 -n " + comp.flattenToShortString();
+                boolean tryRootOnRetry = false;
                 for (int attempt = 0; attempt < 2; attempt++) {
                     if (attempt > 0) {
                         try { Thread.sleep(400); } catch (InterruptedException e) {
@@ -1405,13 +1429,17 @@ public final class ForkFeatures {
                             return;
                         }
                     }
-                    ShellResult r = runShell(cmd);
-                    boolean failed = !r.ok() || r.output.contains("Error") || r.output.contains("Exception");
+                    // On retry after a Shizuku exit-0 error output, explicitly
+                    // invoke root because runShell() only falls back on exit != 0.
+                    ShellResult r = tryRootOnRetry ? runRoot(cmd) : runShell(cmd);
+                    boolean failed = isAmStartFailure(r);
                     if (!failed) {
-                        Log.i(TAG, "auto-launched (shell, attempt " + (attempt + 1) + ") " + pkg + " on display " + displayId);
+                        Log.i(TAG, "auto-launched (" + r.via + ", attempt " + (attempt + 1) + ") " + pkg + " on display " + displayId);
                         return;
                     }
-                    Log.w(TAG, "auto-launch shell attempt " + (attempt + 1) + " failed (" + r.output + ")");
+                    if ("shizuku".equals(r.via))
+                        tryRootOnRetry = true;
+                    Log.w(TAG, "auto-launch shell attempt " + (attempt + 1) + " failed (" + r.via + ": " + r.output + ")");
                 }
                 Log.w(TAG, "auto-launch shell failed after retry, trying startActivity");
             }
@@ -1433,6 +1461,17 @@ public final class ForkFeatures {
         } catch (Throwable t) {
             Log.w(TAG, "auto-launch failed for " + pkg, t);
         }
+    }
+
+    private static boolean isAmStartFailure(ShellResult r) {
+        if (r == null || !r.ok())
+            return true;
+        String out = r.output;
+        return out != null && (out.contains("Error")
+                || out.contains("Exception")
+                || out.contains("Permission Denial")
+                || out.contains("does not exist")
+                || out.contains("Unable to resolve"));
     }
 
     // -------------------------------------- kabu.16: remote (mouse) input
@@ -1593,9 +1632,14 @@ public final class ForkFeatures {
     private static final long BLACK_WATCHDOG_MS = 10 * 60_000L;
 
     private static PendingIntent blackWatchdogIntent(Context context, int flags) {
-        // Use getForegroundService on API 26+ to match BlackModeService's
-        // startForeground() call and avoid BackgroundServiceStartNotAllowedException.
-        return blackServicePendingIntent(context, BlackModeService.ACTION_CHECK, 0xB1AD, flags);
+        // Use a BroadcastReceiver instead of getForegroundService so inexact
+        // allow-while-idle alarms on Android 12+ never fail or crash with
+        // ForegroundServiceStartNotAllowedException.
+        Intent intent = new Intent(context,
+                com.farmerbb.secondscreen.receiver.BlackWatchdogReceiver.class);
+        intent.setAction(com.farmerbb.secondscreen.receiver.BlackWatchdogReceiver.ACTION_CHECK);
+        return PendingIntent.getBroadcast(context, 0xB1AD, intent,
+                flags | PendingIntent.FLAG_IMMUTABLE);
     }
 
     public static void scheduleBlackWatchdog(Context context) {
@@ -1649,37 +1693,43 @@ public final class ForkFeatures {
     }
 
     private static void cancelBlackWatchdog(Context context) {
-        PendingIntent pi = blackWatchdogIntent(context, PendingIntent.FLAG_NO_CREATE);
-        if (pi == null)
-            return;
         android.app.AlarmManager am = (android.app.AlarmManager)
                 context.getSystemService(Context.ALARM_SERVICE);
-        if (am != null)
-            am.cancel(pi);
-        pi.cancel();
+        PendingIntent pi = blackWatchdogIntent(context, PendingIntent.FLAG_NO_CREATE);
+        if (pi != null) {
+            if (am != null)
+                am.cancel(pi);
+            pi.cancel();
+        }
+        // Also cancel any legacy BlackModeService watchdog PendingIntent left
+        // over from pre-kabu.23 builds.
+        PendingIntent legacyPi = blackServicePendingIntent(
+                context, BlackModeService.ACTION_CHECK, 0xB1AD, PendingIntent.FLAG_NO_CREATE);
+        if (legacyPi != null) {
+            if (am != null)
+                am.cancel(legacyPi);
+            legacyPi.cancel();
+        }
     }
 
     // Watchdog tick (blocking; background thread): restore if the display
-    // is gone, otherwise re-arm.
+    // is gone. Re-arming happens immediately at the receiver/service entry.
     public static void blackWatchdogTick(Context context) {
         if (!blackModeNeedsRestore(context))
             return;
-        // Watchdog is already re-armed at the start of BlackModeService.onStartCommand().
         ensureDisplayConnectionService(context);
         DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         if (com.farmerbb.secondscreen.service.DisplayConnectionService
                 .countExternalDisplays(dm) == 0) {
             Log.w(TAG, "black watchdog: no external display, restoring panel");
             boolean restored = restoreBlackMode(context, false, "watchdog");
-            if (restored) {
+            if (restored && !blackModeNeedsRestore(context)) {
                 cancelTvNotification(context);
             } else {
-                // Keep stuck recovery notification and retry on next tick.
+                // Keep stuck recovery notification and ensure retry on next tick.
                 scheduleBlackWatchdog(context);
                 updateTvNotification(context);
             }
-        } else {
-            scheduleBlackWatchdog(context);
         }
     }
 
@@ -1848,13 +1898,19 @@ public final class ForkFeatures {
         updateTvNotification(context);
     }
 
-    public static void toggleUsbDongleAsync(final Context context) {
+    // Blocking toggle; safe to call directly from serialized workers.
+    public static void toggleUsbDongle(final Context context) {
         final Context appContext = context.getApplicationContext();
         boolean next = !usbDongleEnabled(appContext);
         U.getPrefMain(appContext).edit().putBoolean(KEY_USB_DONGLE, next).commit();
         toastText(appContext, appContext.getString(next
                 ? R.string.fork_usb_dongle_on : R.string.fork_usb_dongle_off));
-        syncUsbDongleAsync(appContext, true);
+        syncUsbDongle(appContext, true);
+    }
+
+    public static void toggleUsbDongleAsync(final Context context) {
+        final Context appContext = context.getApplicationContext();
+        runAsync(() -> toggleUsbDongle(appContext));
     }
 
     // ------------------------------------------- TV mode status notification

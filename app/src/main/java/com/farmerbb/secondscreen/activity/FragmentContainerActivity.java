@@ -21,6 +21,7 @@ import android.app.FragmentTransaction;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import android.view.Window;
 
@@ -30,6 +31,7 @@ import com.farmerbb.secondscreen.fragment.SettingsFragment;
 import com.farmerbb.secondscreen.fragment.dialog.ExpertModeDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.KeepOverscanDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.SafeModeDialogFragment;
+import com.farmerbb.secondscreen.ui.UiStyle;
 
 // This activity serves as a container for any fragments that are not part of the main app flow.
 // Currently, this activity will load either the SettingsFragment, or the OverscanFragment
@@ -41,6 +43,8 @@ public final class FragmentContainerActivity extends AppCompatActivity implement
         SettingsFragment.Listener,
         OverscanFragment.Listener {
 
+    private OnBackPressedCallback backCallback;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -49,10 +53,10 @@ public final class FragmentContainerActivity extends AppCompatActivity implement
             finish();
         else {
             setContentView(R.layout.activity_fragment_container);
+            UiStyle.applyEdgeToEdge(this, this::applyBottomInset);
 
-            if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                // Set action bar elevation
-                getSupportActionBar().setElevation(getResources().getDimensionPixelSize(R.dimen.action_bar_elevation));
+            if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && getSupportActionBar() != null) {
+                getSupportActionBar().setElevation(0f);
             }
 
             if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -67,13 +71,15 @@ public final class FragmentContainerActivity extends AppCompatActivity implement
             String tag = getIntent().getStringExtra("tag");
             if(!((getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof SettingsFragment)
                     || (getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof OverscanFragment))) {
-                switch(tag) {
-                    case "SettingsFragment":
-                        fragment = new SettingsFragment();
-                        break;
-                    case "OverscanFragment":
-                        fragment = new OverscanFragment();
-                        break;
+                if(tag != null) {
+                    switch(tag) {
+                        case "SettingsFragment":
+                            fragment = new SettingsFragment();
+                            break;
+                        case "OverscanFragment":
+                            fragment = new OverscanFragment();
+                            break;
+                    }
                 }
 
                 if(fragment != null)
@@ -82,18 +88,34 @@ public final class FragmentContainerActivity extends AppCompatActivity implement
 
             // Commit fragment transaction
             transaction.commit();
+
+            // Predictive back: only intercept for OverscanFragment (which shows
+            // a confirmation dialog). SettingsFragment saves in onStop(), so
+            // leaving the callback disabled enables the native predictive back
+            // animation back to MainActivity.
+            backCallback = new OnBackPressedCallback("OverscanFragment".equals(tag)) {
+                @Override
+                public void handleOnBackPressed() {
+                    if(getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof OverscanFragment) {
+                        OverscanFragment os = (OverscanFragment) getFragmentManager().findFragmentByTag("OverscanFragment");
+                        if(os != null) os.onBackPressed();
+                    } else if(getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof SettingsFragment) {
+                        SettingsFragment sf = (SettingsFragment) getFragmentManager().findFragmentByTag("SettingsFragment");
+                        if(sf != null) sf.onBackPressed();
+                    } else {
+                        setEnabled(false);
+                        finish();
+                    }
+                }
+            };
+            getOnBackPressedDispatcher().addCallback(this, backCallback);
         }
     }
 
-    @Override
-    public void onBackPressed() {
-        if(getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof SettingsFragment) {
-            SettingsFragment fragment = (SettingsFragment) getFragmentManager().findFragmentByTag("SettingsFragment");
-            fragment.onBackPressed();
-        } else if(getFragmentManager().findFragmentById(R.id.fragmentContainer) instanceof OverscanFragment) {
-            OverscanFragment fragment = (OverscanFragment) getFragmentManager().findFragmentByTag("OverscanFragment");
-            fragment.onBackPressed();
-        }
+    private void applyBottomInset(int bottomInsetPx) {
+        Fragment f = getFragmentManager().findFragmentById(R.id.fragmentContainer);
+        if(f instanceof SettingsFragment)
+            ((SettingsFragment) f).applyBottomInset(bottomInsetPx);
     }
 
     @Override

@@ -43,6 +43,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import androidx.appcompat.app.AppCompatActivity;
@@ -76,6 +77,7 @@ import com.farmerbb.secondscreen.receiver.TaskerActionReceiver;
 import com.farmerbb.secondscreen.receiver.TaskerConditionReceiver;
 import com.farmerbb.secondscreen.service.DisplayConnectionService;
 import com.farmerbb.secondscreen.service.NotificationService;
+import com.farmerbb.secondscreen.ui.UiStyle;
 import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
 
@@ -211,12 +213,34 @@ SystemAlertPermissionDialogFragment.Listener {
         }
     };
 
+    private OnBackPressedCallback backCallback;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // Fork: recovery runs in onResume() (debounced) to avoid
         // duplicate async restores and repeated toasts on cold start.
         setContentView(R.layout.activity_main);
+        UiStyle.applyEdgeToEdge(this, this::applyBottomInset);
+
+        backCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                if(getFragmentManager().findFragmentById(R.id.profileViewEdit) instanceof ProfileEditFragment) {
+                    ProfileEditFragment fragment = (ProfileEditFragment) getFragmentManager().findFragmentByTag("ProfileEditFragment");
+                    if(fragment != null)
+                        fragment.onBackPressed(fragment.getFilename(), false, true);
+                } else if(getFragmentManager().findFragmentById(R.id.profileViewEdit) instanceof ProfileViewFragment) {
+                    ProfileViewFragment fragment = (ProfileViewFragment) getFragmentManager().findFragmentByTag("ProfileViewFragment");
+                    if(fragment != null)
+                        fragment.onBackPressed();
+                } else {
+                    setEnabled(false);
+                    finish();
+                }
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
 
         if(savedInstanceState != null) {
             showBusyboxDialog = savedInstanceState.getBoolean("show-busybox-dialog");
@@ -230,8 +254,9 @@ SystemAlertPermissionDialogFragment.Listener {
             params.setMargins(0, 0, 0, 0);
             layout.setLayoutParams(params);
 
-            // Set action bar elevation
-            getSupportActionBar().setElevation(getResources().getDimensionPixelSize(R.dimen.action_bar_elevation));
+            // Clean flat Material3 app bar (OriginOS-MEMC style)
+            if(getSupportActionBar() != null)
+                getSupportActionBar().setElevation(0f);
         }
 
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -430,6 +455,27 @@ SystemAlertPermissionDialogFragment.Listener {
 
         // Commit fragment transaction
         transaction.commit();
+        refreshBackCallback();
+    }
+
+    public void refreshBackCallback() {
+        if(backCallback == null)
+            return;
+        Fragment current = getFragmentManager().findFragmentById(R.id.profileViewEdit);
+        boolean handleInApp = (current instanceof ProfileEditFragment)
+                || (current instanceof ProfileViewFragment);
+        backCallback.setEnabled(handleInApp);
+    }
+
+    private void applyBottomInset(int bottomInsetPx) {
+        Fragment f = getFragmentManager().findFragmentById(R.id.profileViewEdit);
+        if(f instanceof ProfileListFragment)
+            ((ProfileListFragment) f).applyBottomInset(bottomInsetPx);
+        else if(f instanceof WelcomeFragment)
+            ((WelcomeFragment) f).applyBottomInset(bottomInsetPx);
+        Fragment side = getFragmentManager().findFragmentById(R.id.profileList);
+        if(side instanceof ProfileListFragment)
+            ((ProfileListFragment) side).applyBottomInset(bottomInsetPx);
     }
 
     private void initializeComponents(String name) {
@@ -437,18 +483,6 @@ SystemAlertPermissionDialogFragment.Listener {
         getPackageManager().setComponentEnabledSetting(component,
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP);
-    }
-
-    @Override
-    public void onBackPressed() {
-        if(getFragmentManager().findFragmentById(R.id.profileViewEdit) instanceof ProfileEditFragment) {
-            ProfileEditFragment fragment = (ProfileEditFragment) getFragmentManager().findFragmentByTag("ProfileEditFragment");
-            fragment.onBackPressed(fragment.getFilename(), false, true);
-        } else if(getFragmentManager().findFragmentById(R.id.profileViewEdit) instanceof ProfileViewFragment) {
-            ProfileViewFragment fragment = (ProfileViewFragment) getFragmentManager().findFragmentByTag("ProfileViewFragment");
-            fragment.onBackPressed();
-        } else
-            finish();
     }
 
     @Override
@@ -685,12 +719,18 @@ SystemAlertPermissionDialogFragment.Listener {
 
             fragment.setArguments(bundle);
 
-            // Add fragment
+            // Add fragment with smooth horizontal transition
             getFragmentManager()
                     .beginTransaction()
+                    .setCustomAnimations(
+                            R.animator.fragment_enter,
+                            R.animator.fragment_exit,
+                            R.animator.fragment_pop_enter,
+                            R.animator.fragment_pop_exit)
                     .replace(R.id.profileViewEdit, fragment, tag)
-                    .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_OPEN)
                     .commit();
+            if(backCallback != null)
+                backCallback.setEnabled(true);
         }
     }
 

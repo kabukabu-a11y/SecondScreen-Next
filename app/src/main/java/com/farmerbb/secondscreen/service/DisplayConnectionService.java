@@ -113,6 +113,7 @@ public final class DisplayConnectionService extends Service implements ServiceIn
                     // bookkeeping missed the external one). With no real
                     // external display left the panel must not stay dark.
                     ForkFeatures.restoreBlackModeIfNoDisplay(DisplayConnectionService.this);
+                    ForkFeatures.updateTvNotification(DisplayConnectionService.this);
                 }
                 if(noExternalLeft
                         && !prefCurrent.getBoolean("not_active", true)) {
@@ -213,7 +214,7 @@ public final class DisplayConnectionService extends Service implements ServiceIn
             android.content.IntentFilter filter = new android.content.IntentFilter();
             filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
-            registerReceiver(screenReceiver, filter);
+            ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         } catch (Throwable t) {
             android.util.Log.w(ForkFeatures.TAG, "screen receiver failed", t);
         }
@@ -224,8 +225,15 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         ForkFeatures.warmUp(this);
         // Fork kabu.16: a disconnect that happened while this service was
         // not running left nothing to undo the black panel.
-        if(externalIds.isEmpty())
+        if(externalIds.isEmpty()) {
             ForkFeatures.restoreBlackModeIfNoDisplay(this);
+            // kabu.23: clear any status-bar/noCutout overlay left behind while
+            // disconnected (only hits root when our leftover marker is present).
+            if (ForkFeatures.hasOverscanExpandLeftover(this)) {
+                final android.content.Context appCtx = getApplicationContext();
+                ForkFeatures.runSerialized(() -> ForkFeatures.applyOverscanExpand(appCtx, false));
+            }
+        }
         // Fork: TV-mode status notification follows the real state
         ForkFeatures.updateTvNotification(this);
         ForkFeatures.syncUsbDongleAsync(this, false);
@@ -243,7 +251,9 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         CharSequence name = getString(R.string.auto_start);
         int importance = NotificationManager.IMPORTANCE_MIN;
 
-        mNotificationManager.createNotificationChannel(new NotificationChannel(id, name, importance));
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && mNotificationManager != null) {
+            mNotificationManager.createNotificationChannel(new NotificationChannel(id, name, importance));
+        }
 
         // Build the notification
         NotificationCompat.Builder mBuilder = new NotificationCompat.Builder(this, id)

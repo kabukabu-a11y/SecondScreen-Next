@@ -15,5 +15,5 @@
 -->
 
 <resources>
-    <color name="close_button">#8BA830</color>
+    <color name="close_button">@color/primary</color>
 </resources>

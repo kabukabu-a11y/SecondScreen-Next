@@ -13,188 +13,194 @@
      limitations under the License.
 -->
 
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" >
+<!-- kabu.23: categorized reference schema preserving all 32 keys & defaults -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="safe_mode"
-        android:summary="@string/pref_description_safe_mode"
-        android:title="@string/pref_title_safe_mode" />
-    <CheckBoxPreference
-        android:defaultValue="true"
-        android:key="hdmi"
-        android:summary="@string/hdmi_checkbox"
-        android:title="@string/pref_title_hdmi" />
+    <PreferenceCategory android:title="@string/ui_cat_general">
+        <ListPreference
+            android:defaultValue="system"
+            android:entries="@array/fork_theme_entries"
+            android:entryValues="@array/fork_theme_values"
+            android:key="fork_theme_mode"
+            android:summary="%s"
+            android:title="@string/fork_theme_title" />
+        <Preference
+            android:key="notification_settings"
+            android:title="@string/notification_settings" />
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="tasker_enabled"
+            android:summary="@string/pref_summary_tasker_enabled"
+            android:title="@string/pref_title_tasker_enabled" />
+    </PreferenceCategory>
 
-    <Preference
-        android:key="hdmi_select_profile"
-        android:dependency="hdmi"
-        android:title="@string/pref_title_hdmi_select_profile" >
-    </Preference>
-    <Preference
-        android:key="notification_settings"
-        android:title="@string/notification_settings" >
-    </Preference>
+    <PreferenceCategory android:title="@string/ui_cat_connection">
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="hdmi"
+            android:summary="@string/hdmi_checkbox"
+            android:title="@string/pref_title_hdmi" />
+        <Preference
+            android:dependency="hdmi"
+            android:key="hdmi_select_profile"
+            android:title="@string/pref_title_hdmi_select_profile" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:dependency="hdmi"
+            android:key="fork_full_auto"
+            android:summary="@string/fork_full_auto_summary"
+            android:title="@string/fork_full_auto_title" />
+        <Preference
+            android:key="fork_display_profile_assign"
+            android:summary="@string/fork_display_profile_summary"
+            android:title="@string/fork_display_profile_title" />
+        <Preference
+            android:key="fork_autolaunch_select"
+            android:title="@string/fork_autolaunch_title" />
+    </PreferenceCategory>
 
-    <CheckBoxPreference
-        android:defaultValue="true"
-        android:key="tasker_enabled"
-        android:summary="@string/pref_summary_tasker_enabled"
-        android:title="@string/pref_title_tasker_enabled" />
+    <PreferenceCategory android:title="@string/ui_cat_display">
+        <ListPreference
+            android:defaultValue="auto"
+            android:entries="@array/fork_display_target_entries"
+            android:entryValues="@array/fork_display_target_values"
+            android:key="fork_display_target"
+            android:summary="%s"
+            android:title="@string/fork_display_target_title" />
+        <ListPreference
+            android:defaultValue="0"
+            android:entries="@array/fork_overscan_expand_entries"
+            android:entryValues="@array/fork_overscan_expand_values"
+            android:key="fork_overscan_expand"
+            android:summary="%s"
+            android:title="@string/fork_overscan_expand_title" />
+        <ListPreference
+            android:defaultValue="auto"
+            android:entries="@array/fork_audio_output_entries"
+            android:entryValues="@array/fork_audio_output_values"
+            android:key="fork_audio_output"
+            android:summary="%s"
+            android:title="@string/fork_audio_output_title" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="fork_black_auto"
+            android:summary="@string/fork_black_auto_summary"
+            android:title="@string/fork_black_auto_title" />
+        <ListPreference
+            android:defaultValue="clock"
+            android:dependency="fork_black_auto"
+            android:entries="@array/fork_black_mode_entries"
+            android:entryValues="@array/fork_black_mode_values"
+            android:key="fork_black_mode"
+            android:summary="%s"
+            android:title="@string/fork_black_mode_title" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="fork_touch_guard"
+            android:summary="@string/fork_touch_guard_summary"
+            android:title="@string/fork_touch_guard_title" />
+        <ListPreference
+            android:defaultValue="0"
+            android:entries="@array/fork_black_failsafe_entries"
+            android:entryValues="@array/fork_black_failsafe_values"
+            android:key="fork_black_failsafe_hours"
+            android:summary="%s"
+            android:title="@string/fork_black_failsafe_title" />
+    </PreferenceCategory>
 
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="expert_mode"
-        android:summary="@string/expert_mode_summary"
-        android:title="@string/expert_mode" />
+    <PreferenceCategory android:title="@string/ui_cat_input">
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="fork_ime_switch"
+            android:summary="@string/fork_ime_switch_summary"
+            android:title="@string/fork_ime_switch_title" />
+        <Preference
+            android:dependency="fork_ime_switch"
+            android:key="fork_ime_select"
+            android:title="@string/fork_ime_select_title" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="fork_launcher_switch"
+            android:summary="@string/fork_launcher_switch_summary"
+            android:title="@string/fork_launcher_switch_title" />
+        <Preference
+            android:dependency="fork_launcher_switch"
+            android:key="fork_launcher_select"
+            android:title="@string/fork_launcher_select_title" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="fork_input_opt"
+            android:summary="@string/fork_input_opt_summary"
+            android:title="@string/fork_input_opt_title" />
+        <ListPreference
+            android:defaultValue="0"
+            android:dependency="fork_input_opt"
+            android:entries="@array/fork_pointer_speed_entries"
+            android:entryValues="@array/fork_pointer_speed_values"
+            android:key="fork_pointer_speed"
+            android:summary="%s"
+            android:title="@string/fork_pointer_speed_title" />
+        <ListPreference
+            android:defaultValue="auto"
+            android:entries="@array/fork_input_target_entries"
+            android:entryValues="@array/fork_input_target_values"
+            android:key="fork_input_target"
+            android:summary="%s"
+            android:title="@string/fork_input_target_title" />
+    </PreferenceCategory>
 
-    <ListPreference
-        android:defaultValue="system"
-        android:entries="@array/fork_theme_entries"
-        android:entryValues="@array/fork_theme_values"
-        android:key="fork_theme_mode"
-        android:summary="%s"
-        android:title="@string/fork_theme_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:dependency="hdmi"
-        android:key="fork_full_auto"
-        android:summary="@string/fork_full_auto_summary"
-        android:title="@string/fork_full_auto_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="fork_ime_switch"
-        android:summary="@string/fork_ime_switch_summary"
-        android:title="@string/fork_ime_switch_title" />
-    <Preference
-        android:dependency="fork_ime_switch"
-        android:key="fork_ime_select"
-        android:title="@string/fork_ime_select_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="fork_launcher_switch"
-        android:summary="@string/fork_launcher_switch_summary"
-        android:title="@string/fork_launcher_switch_title" />
-    <Preference
-        android:dependency="fork_launcher_switch"
-        android:key="fork_launcher_select"
-        android:title="@string/fork_launcher_select_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="fork_black_auto"
-        android:summary="@string/fork_black_auto_summary"
-        android:title="@string/fork_black_auto_title" />
-    <ListPreference
-        android:defaultValue="clock"
-        android:dependency="fork_black_auto"
-        android:entries="@array/fork_black_mode_entries"
-        android:entryValues="@array/fork_black_mode_values"
-        android:key="fork_black_mode"
-        android:summary="%s"
-        android:title="@string/fork_black_mode_title" />
+    <PreferenceCategory android:title="@string/ui_cat_tv_usb">
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="fork_tv_switch"
+            android:summary="@string/fork_tv_switch_summary"
+            android:title="@string/fork_tv_switch_title" />
+        <Preference
+            android:dependency="fork_tv_switch"
+            android:key="fork_tv_apps_select"
+            android:title="@string/fork_tv_apps_title" />
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="fork_usb_dongle"
+            android:summary="@string/fork_usb_dongle_summary"
+            android:title="@string/fork_usb_dongle_title" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:dependency="fork_usb_dongle"
+            android:key="fork_usb_dongle_auto_off"
+            android:summary="@string/fork_usb_dongle_auto_off_summary"
+            android:title="@string/fork_usb_dongle_auto_off_title" />
+        <Preference
+            android:dependency="fork_usb_dongle"
+            android:key="fork_usb_dongle_vid_pid"
+            android:title="@string/fork_usb_dongle_id_title" />
+    </PreferenceCategory>
 
-    <ListPreference
-        android:defaultValue="auto"
-        android:entries="@array/fork_audio_output_entries"
-        android:entryValues="@array/fork_audio_output_values"
-        android:key="fork_audio_output"
-        android:summary="%s"
-        android:title="@string/fork_audio_output_title" />
-
-    <ListPreference
-        android:defaultValue="auto"
-        android:entries="@array/fork_display_target_entries"
-        android:entryValues="@array/fork_display_target_values"
-        android:key="fork_display_target"
-        android:summary="%s"
-        android:title="@string/fork_display_target_title" />
-
-    <ListPreference
-        android:defaultValue="0"
-        android:entries="@array/fork_overscan_expand_entries"
-        android:entryValues="@array/fork_overscan_expand_values"
-        android:key="fork_overscan_expand"
-        android:summary="%s"
-        android:title="@string/fork_overscan_expand_title" />
-
-    <Preference
-        android:key="fork_display_profile_assign"
-        android:summary="@string/fork_display_profile_summary"
-        android:title="@string/fork_display_profile_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="fork_touch_guard"
-        android:summary="@string/fork_touch_guard_summary"
-        android:title="@string/fork_touch_guard_title" />
-    <ListPreference
-        android:defaultValue="0"
-        android:entries="@array/fork_black_failsafe_entries"
-        android:entryValues="@array/fork_black_failsafe_values"
-        android:key="fork_black_failsafe_hours"
-        android:summary="%s"
-        android:title="@string/fork_black_failsafe_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="fork_input_opt"
-        android:summary="@string/fork_input_opt_summary"
-        android:title="@string/fork_input_opt_title" />
-    <ListPreference
-        android:defaultValue="0"
-        android:dependency="fork_input_opt"
-        android:entries="@array/fork_pointer_speed_entries"
-        android:entryValues="@array/fork_pointer_speed_values"
-        android:key="fork_pointer_speed"
-        android:summary="%s"
-        android:title="@string/fork_pointer_speed_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="fork_charge_limit"
-        android:summary="@string/fork_charge_limit_summary"
-        android:title="@string/fork_charge_limit_title" />
-    <Preference
-        android:key="fork_autolaunch_select"
-        android:title="@string/fork_autolaunch_title" />
-    <ListPreference
-        android:defaultValue="auto"
-        android:entries="@array/fork_input_target_entries"
-        android:entryValues="@array/fork_input_target_values"
-        android:key="fork_input_target"
-        android:summary="%s"
-        android:title="@string/fork_input_target_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="fork_tv_switch"
-        android:summary="@string/fork_tv_switch_summary"
-        android:title="@string/fork_tv_switch_title" />
-    <Preference
-        android:dependency="fork_tv_switch"
-        android:key="fork_tv_apps_select"
-        android:title="@string/fork_tv_apps_title" />
-
-    <CheckBoxPreference
-        android:defaultValue="true"
-        android:key="fork_usb_dongle"
-        android:summary="@string/fork_usb_dongle_summary"
-        android:title="@string/fork_usb_dongle_title" />
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:dependency="fork_usb_dongle"
-        android:key="fork_usb_dongle_auto_off"
-        android:summary="@string/fork_usb_dongle_auto_off_summary"
-        android:title="@string/fork_usb_dongle_auto_off_title" />
-    <Preference
-        android:dependency="fork_usb_dongle"
-        android:key="fork_usb_dongle_vid_pid"
-        android:title="@string/fork_usb_dongle_id_title" />
-    <Preference
-        android:key="fork_exact_alarm"
-        android:title="@string/fork_exact_alarm_title" />
-
-    <CheckBoxPreference
-        android:defaultValue="false"
-        android:key="force_backlight_off"
-        android:dependency="expert_mode"
-        android:summary="@string/force_backlight_off_description"
-        android:title="@string/force_backlight_off" />
+    <PreferenceCategory android:title="@string/ui_cat_safety">
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="safe_mode"
+            android:summary="@string/pref_description_safe_mode"
+            android:title="@string/pref_title_safe_mode" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="fork_charge_limit"
+            android:summary="@string/fork_charge_limit_summary"
+            android:title="@string/fork_charge_limit_title" />
+        <Preference
+            android:key="fork_exact_alarm"
+            android:title="@string/fork_exact_alarm_title" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="expert_mode"
+            android:summary="@string/expert_mode_summary"
+            android:title="@string/expert_mode" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:dependency="expert_mode"
+            android:key="force_backlight_off"
+            android:summary="@string/force_backlight_off_description"
+            android:title="@string/force_backlight_off" />
+    </PreferenceCategory>
 
 </PreferenceScreen>

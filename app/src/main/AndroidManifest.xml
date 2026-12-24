@@ -83,8 +83,10 @@
     <application
         android:name=".SecondScreenApplication"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="${appName}"
+        android:resizeableActivity="true"
         android:theme="@style/Theme.Secondscreen.2"
         tools:ignore="GoogleAppIndexingWarning">
         <activity
@@ -310,6 +312,10 @@
                 <action android:name="com.twofortyfouram.locale.intent.action.QUERY_CONDITION" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name="com.farmerbb.secondscreen.receiver.BlackWatchdogReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
         <service
             android:name="com.farmerbb.secondscreen.service.BootService"

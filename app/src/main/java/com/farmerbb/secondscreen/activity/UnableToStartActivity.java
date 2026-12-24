@@ -22,6 +22,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import androidx.appcompat.app.AppCompatActivity;
@@ -48,6 +49,12 @@ public final class UnableToStartActivity extends AppCompatActivity implements Sh
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Disable the back button (compatible with predictive back on API 33+)
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {}
+        });
 
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Shizuku.pingBinder()) {
             proceedWithOnCreateShizuku();
@@ -167,8 +174,4 @@ public final class UnableToStartActivity extends AppCompatActivity implements Sh
 
         finish();
     }
-
-    // Disable the back button
-    @Override
-    public void onBackPressed() {}
 }

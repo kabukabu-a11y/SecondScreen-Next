@@ -33,9 +33,11 @@ import android.widget.LinearLayout;
 
 import com.farmerbb.secondscreen.R;
 import com.farmerbb.secondscreen.activity.FragmentContainerActivity;
+import com.farmerbb.secondscreen.activity.MainActivity;
 import com.farmerbb.secondscreen.activity.TaskerQuickActionsActivity;
 import com.farmerbb.secondscreen.fragment.dialog.AboutDialogFragment;
 import com.farmerbb.secondscreen.fragment.dialog.NewProfileDialogFragment;
+import com.farmerbb.secondscreen.ui.UiStyle;
 
 // Fragment launched as part of MainActivity.  The WelcomeFragment is shown on all devices when the
 // application is first started.  It guides the user to create a new profile.  Once a profile is
@@ -88,16 +90,39 @@ public final class WelcomeFragment extends Fragment {
             getActivity().setTitle(" " + getResources().getString(R.string.app_name));
 
         // Don't show the Up button in the action bar, and disable the button
-        ((AppCompatActivity) getActivity()).getSupportActionBar().setDisplayHomeAsUpEnabled(false);
-        ((AppCompatActivity) getActivity()).getSupportActionBar().setHomeButtonEnabled(false);
+        if(((AppCompatActivity) getActivity()).getSupportActionBar() != null) {
+            ((AppCompatActivity) getActivity()).getSupportActionBar().setDisplayHomeAsUpEnabled(false);
+            ((AppCompatActivity) getActivity()).getSupportActionBar().setHomeButtonEnabled(false);
+        }
+        if(getActivity() instanceof MainActivity)
+            ((MainActivity) getActivity()).refreshBackCallback();
+
+        View card = getActivity().findViewById(R.id.welcomeCard);
+        if(card != null)
+            UiStyle.animateCardEnter(card, 0);
 
         // Floating action button
         FloatingActionButton floatingActionButton = getActivity().findViewById(R.id.button_floating_action_welcome);
-        floatingActionButton.setImageResource(R.drawable.ic_action_new);
-        floatingActionButton.setOnClickListener(v -> {
-            DialogFragment newProfileFragment = new NewProfileDialogFragment();
-            newProfileFragment.show(getFragmentManager(), "new");
-        });
+        if(floatingActionButton != null) {
+            floatingActionButton.setImageResource(R.drawable.ic_action_new);
+            UiStyle.attachPressScale(floatingActionButton);
+            floatingActionButton.setOnClickListener(v -> {
+                DialogFragment newProfileFragment = new NewProfileDialogFragment();
+                newProfileFragment.show(getFragmentManager(), "new");
+            });
+        }
+    }
+
+    public void applyBottomInset(int bottomInsetPx) {
+        if(getView() == null)
+            return;
+        View fab = getView().findViewById(R.id.button_floating_action_welcome);
+        if(fab != null && fab.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
+            android.widget.FrameLayout.LayoutParams lp =
+                    (android.widget.FrameLayout.LayoutParams) fab.getLayoutParams();
+            lp.bottomMargin = UiStyle.dp(getActivity(), 20) + bottomInsetPx;
+            fab.setLayoutParams(lp);
+        }
     }
 
     @Override

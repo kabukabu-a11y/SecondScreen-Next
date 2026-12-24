@@ -100,7 +100,7 @@ public final class BlackModeService extends Service {
                 else if (ACTION_TV_OFF.equals(action))
                     ForkFeatures.endTvMode(appContext);
                 else if (ACTION_DONGLE_TOGGLE.equals(action))
-                    ForkFeatures.toggleUsbDongleAsync(appContext);
+                    ForkFeatures.toggleUsbDongle(appContext);
                 else if (ACTION_CHECK.equals(action))
                     ForkFeatures.blackWatchdogTick(appContext);
                 else

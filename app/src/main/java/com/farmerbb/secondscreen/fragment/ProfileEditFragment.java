@@ -345,6 +345,8 @@ SharedPreferences.OnSharedPreferenceChangeListener {
         SharedPreferences prefNew = U.getPrefNew(getActivity());
 
         // Change window title
+        if(getActivity() instanceof com.farmerbb.secondscreen.activity.MainActivity)
+            ((com.farmerbb.secondscreen.activity.MainActivity) getActivity()).refreshBackCallback();
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
             getActivity().setTitle(prefNew.getString("profile_name", getResources().getString(R.string.action_new)));
         else

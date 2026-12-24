@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- kabu.21: palette aligned with OriginOS-MEMC v1.18 (dark) -->
+<!-- kabu.23: OriginOS-MEMC v1.18 aligned palette (dark) -->
 <resources>
     <color name="primary">#A8C7FA</color>
     <color name="primary_dark">#121212</color>
+    <color name="on_primary">#062E6F</color>
+    <color name="primary_container">#0842A0</color>
+    <color name="on_primary_container">#D3E3FD</color>
     <color name="accent">#2A2A2A</color>
     <color name="window_background">#121212</color>
     <color name="text_color_primary">#E3E3E3</color>
@@ -10,11 +13,16 @@
     <color name="pl_selected">#0842A0</color>
     <color name="pl_selected_pressed">#0B57D0</color>
     <color name="navbar">#121212</color>
-    <color name="close_button">#80CBC4</color>
+    <color name="close_button">#A8C7FA</color>
     <color name="light_gray">#26FFFFFF</color>
     <color name="app_shortcut_bg">#1E1E1E</color>
     <color name="navbar_color_light">#121212</color>
     <color name="navbar_divider_color_light">#2A2A2A</color>
     <color name="card_background">#1E1E1E</color>
-    <color name="card_outline">#33FFFFFF</color>
+    <color name="card_alt">#2A2A2A</color>
+    <color name="card_outline">#595A5A5A</color>
+    <color name="outline">#5A5A5A</color>
+    <color name="danger">#F2B8B5</color>
+    <color name="ok">#9BD8A8</color>
+    <color name="glass_bar_bg">#DE1E1E1E</color>
 </resources>

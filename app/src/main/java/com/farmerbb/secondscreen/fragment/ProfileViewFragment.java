@@ -38,6 +38,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.activity.MainActivity;
+import com.farmerbb.secondscreen.ui.UiStyle;
 import com.farmerbb.secondscreen.util.U;
 
 import java.io.File;
@@ -106,7 +108,10 @@ public final class ProfileViewFragment extends Fragment {
             getActivity().setTitle(" " + getArguments().getString("title"));
 
         // Show the Up button in the action bar.
-        ((AppCompatActivity) getActivity()).getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        if(((AppCompatActivity) getActivity()).getSupportActionBar() != null)
+            ((AppCompatActivity) getActivity()).getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        if(getActivity() instanceof MainActivity)
+            ((MainActivity) getActivity()).refreshBackCallback();
 
         // Animate elevation change
         if(getActivity().findViewById(R.id.layoutMain).getTag().equals("main-layout-large")
@@ -127,12 +132,15 @@ public final class ProfileViewFragment extends Fragment {
         TextView density = getActivity().findViewById(R.id.pvDensity);
         TextView profileSettingsLeft = getActivity().findViewById(R.id.pvProfileSettingsLeft);
         TextView profileSettingsRight = getActivity().findViewById(R.id.pvProfileSettingsRight);
+        View heroCard = getActivity().findViewById(R.id.pvHeroCard);
+        View settingsCard = getActivity().findViewById(R.id.pvSettingsCard);
 
-        // Change color and/or background of the Load/Turn Off button
-        if(Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP)
-            button.setBackground(getResources().getDrawable(R.drawable.pl_button));
-        else
-            button.getBackground().setColorFilter(ContextCompat.getColor(getActivity(), R.color.pl_selected), PorterDuff.Mode.SRC);
+        // Rounded pill styling + subtle press animation (MEMC-aligned)
+        button.setBackgroundResource(R.drawable.pl_button);
+        UiStyle.attachPressScale(button);
+        UiStyle.animateCardEnter(heroCard, 0);
+        UiStyle.animateCardEnter(settingsCard, 1);
+        UiStyle.animateCardEnter(button, 2);
 
         // Set listeners for Load/Turn Off button
         if("quick_actions".equals(prefCurrent.getString("filename", "0"))) {
@@ -252,10 +260,12 @@ public final class ProfileViewFragment extends Fragment {
         if(!right.isEmpty())
             profileSettingsRight.setText(right);
 
+        View settingsCard = getActivity().findViewById(R.id.pvSettingsCard);
         if(n == 0) {
-            TextView header = getActivity().findViewById(R.id.pvHeaderProfileSettings);
-            header.setText(" ");
-            header.setBackgroundColor(Color.WHITE);
+            if(settingsCard != null)
+                settingsCard.setVisibility(View.GONE);
+        } else if(settingsCard != null) {
+            settingsCard.setVisibility(View.VISIBLE);
         }
     }
 
@@ -348,9 +358,13 @@ public final class ProfileViewFragment extends Fragment {
 
         getFragmentManager()
                 .beginTransaction()
+                .setCustomAnimations(
+                        R.animator.fragment_pop_enter,
+                        R.animator.fragment_pop_exit)
                 .replace(R.id.profileViewEdit, fragment, "ProfileListFragment")
-                .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_CLOSE)
                 .commit();
+        if(getActivity() instanceof MainActivity)
+            ((MainActivity) getActivity()).refreshBackCallback();
     }
 
     public String getFilename() {

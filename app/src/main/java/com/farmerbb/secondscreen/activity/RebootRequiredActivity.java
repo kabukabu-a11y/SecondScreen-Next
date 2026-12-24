@@ -16,6 +16,7 @@
 package com.farmerbb.secondscreen.activity;
 
 import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import android.view.View;
 import android.widget.Button;
@@ -55,9 +56,11 @@ public final class RebootRequiredActivity extends AppCompatActivity {
         });
 
         button2.setVisibility(View.GONE);
-    }
 
-    // Disable the back button
-    @Override
-    public void onBackPressed() {}
+        // Disable the back button (compatible with predictive back on API 33+)
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {}
+        });
+    }
 }
