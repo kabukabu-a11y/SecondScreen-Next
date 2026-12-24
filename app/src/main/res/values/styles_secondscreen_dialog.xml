@@ -16,7 +16,7 @@
 
 <resources>
 
-    <style name="Theme.Secondscreen.Dialog" parent="Theme.AppCompat.Light.Dialog">
+    <style name="Theme.Secondscreen.Dialog" parent="Theme.Material3.DayNight.Dialog">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
         <item name="colorAccent">@color/primary_dark</item>

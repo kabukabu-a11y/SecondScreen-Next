@@ -20,7 +20,7 @@
     android:clipToPadding="true"
     android:fitsSystemWindows="true"
     android:orientation="vertical"
-    android:background="@color/primary" >
+    android:background="@color/window_background" >
 
     <LinearLayout
         android:background="@color/window_background"
