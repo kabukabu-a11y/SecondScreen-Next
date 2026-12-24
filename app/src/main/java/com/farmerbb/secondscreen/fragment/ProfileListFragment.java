@@ -39,6 +39,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -156,11 +157,23 @@ public final class ProfileListFragment extends Fragment {
                     UiStyle.alpha(pal.primary, 90), UiStyle.alpha(pal.primary, 40)));
             UiStyle.attachPressScale(blackBtn);
             blackBtn.setOnClickListener(v -> {
-                ForkFeatures.toggleBlackModeAsync(act);
-                uiHandler.postDelayed(() -> {
-                    if (getView() != null && isAdded())
-                        updateStatusActionCard(getView());
-                }, 350);
+                if (ForkFeatures.blackModeNeedsRestore(act)) {
+                    // Turning off / recovering: never gate this behind a dialog.
+                    ForkFeatures.toggleBlackModeAsync(act);
+                    scheduleStatusRefresh();
+                } else {
+                    // kabu.25: explain how to get the panel back before it
+                    // goes dark, so nobody is left tapping blind.
+                    new AlertDialog.Builder(act)
+                            .setTitle(R.string.ui_black_confirm_title)
+                            .setMessage(R.string.ui_black_confirm_message)
+                            .setPositiveButton(R.string.ui_black_confirm_positive, (d, w) -> {
+                                ForkFeatures.toggleBlackModeAsync(act);
+                                scheduleStatusRefresh();
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                }
             });
         }
 
@@ -180,6 +193,13 @@ public final class ProfileListFragment extends Fragment {
                 }, 250);
             });
         }
+    }
+
+    private void scheduleStatusRefresh() {
+        uiHandler.postDelayed(() -> {
+            if (getView() != null && isAdded())
+                updateStatusActionCard(getView());
+        }, 350);
     }
 
     public void refreshStatusAndList() {
@@ -256,16 +276,24 @@ public final class ProfileListFragment extends Fragment {
         }
 
         boolean blackSupported = ForkFeatures.blackModeSupported();
-        boolean blackActive = ForkFeatures.blackModeNeedsRestore(act);
+        // kabu.25: distinguish "panel is actually black" (ACTIVE) from
+        // leftover recovery markers (PENDING / saved doze keys). The chip
+        // used to say "pending recovery" before the button was ever pressed.
+        boolean blackActive = ForkFeatures.isBlackModeActive(act);
+        boolean blackNeedsRestore = ForkFeatures.blackModeNeedsRestore(act);
         if (blackChip != null) {
-            if (blackSupported || blackActive) {
+            if (blackSupported || blackNeedsRestore) {
                 blackChip.setVisibility(View.VISIBLE);
-                if (blackActive && !connected) {
-                    blackChip.setText(R.string.ui_status_black_pending);
-                    blackChip.setTextColor(pal.danger);
-                } else if (blackActive) {
+                if (blackActive && connected) {
                     blackChip.setText(R.string.ui_status_black_on);
                     blackChip.setTextColor(pal.primary);
+                } else if (blackNeedsRestore) {
+                    // Black (or half-restored) with no display: recovery state.
+                    blackChip.setText(R.string.ui_status_black_pending);
+                    blackChip.setTextColor(pal.danger);
+                } else if (!connected) {
+                    blackChip.setText(R.string.ui_status_black_off_disconnected);
+                    blackChip.setTextColor(pal.textSub);
                 } else {
                     blackChip.setText(R.string.ui_status_black_off);
                     blackChip.setTextColor(pal.textSub);
@@ -286,8 +314,35 @@ public final class ProfileListFragment extends Fragment {
             }
         }
 
-        if (blackBtn != null)
-            blackBtn.setVisibility(blackSupported ? View.VISIBLE : View.GONE);
+        if (blackBtn != null) {
+            blackBtn.setVisibility(blackSupported || blackNeedsRestore
+                    ? View.VISIBLE : View.GONE);
+            // kabu.25: black screen only makes sense with an external
+            // display. Disable turning it ON while disconnected (the panel
+            // would just go dark with no picture anywhere), but always
+            // allow turning it OFF / recovering.
+            boolean canToggle = connected || blackNeedsRestore;
+            blackBtn.setEnabled(canToggle);
+            blackBtn.setText(blackNeedsRestore
+                    ? R.string.ui_quick_black_off : R.string.ui_quick_black_on);
+            blackBtn.setContentDescription(canToggle
+                    ? getString(blackNeedsRestore
+                            ? R.string.ui_quick_black_off : R.string.ui_quick_black_on)
+                    : getString(R.string.ui_quick_black_needs_display));
+            if (canToggle) {
+                blackBtn.setTextColor(pal.onPrimaryContainer);
+                blackBtn.setBackground(UiStyle.rippleBg(act, pal.primaryContainer, 20f,
+                        UiStyle.alpha(pal.primary, 90), UiStyle.alpha(pal.primary, 40)));
+                blackBtn.setAlpha(1f);
+            } else {
+                // Clearly disabled: muted surface + secondary text (the old
+                // pale-blue/white combo was hard to read).
+                blackBtn.setTextColor(pal.textSub);
+                blackBtn.setBackground(UiStyle.roundBg(act, pal.cardAlt, 20f,
+                        UiStyle.alpha(pal.outline, 90)));
+                blackBtn.setAlpha(0.55f);
+            }
+        }
 
         if (turnOffBtn != null)
             turnOffBtn.setVisibility((isActive || quickActive) ? View.VISIBLE : View.GONE);

@@ -17,6 +17,8 @@ package com.farmerbb.secondscreen.ui;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
+import android.hardware.display.DisplayManager;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -37,6 +39,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.service.DisplayConnectionService;
 import com.farmerbb.secondscreen.util.ForkFeatures;
 import com.farmerbb.secondscreen.util.U;
 
@@ -147,16 +150,41 @@ public final class ModernQuickActionsDialog {
                     }));
         }
 
-        if (ForkFeatures.blackModeSupported()) {
-            boolean blackActive = ForkFeatures.blackModeNeedsRestore(act);
-            list.addView(buildActionRow(act, pal, R.drawable.ic_lock_modern,
-                    act.getString(R.string.fork_black_toggle),
-                    act.getString(blackActive ? R.string.ui_status_black_on : R.string.ui_quick_black_summary),
-                    blackActive, false, () -> {
-                        ForkFeatures.toggleBlackModeAsync(act);
-                        if (onActionComplete != null) onActionComplete.run();
-                        dialog.dismiss();
-                    }));
+        if (ForkFeatures.blackModeSupported() || ForkFeatures.blackModeNeedsRestore(act)) {
+            // kabu.25: same guard as the main-screen button — no turning
+            // the panel black with no external display connected, and
+            // explain how to restore it before turning it on.
+            boolean blackNeedsRestore = ForkFeatures.blackModeNeedsRestore(act);
+            DisplayManager dm = (DisplayManager) act.getSystemService(Context.DISPLAY_SERVICE);
+            boolean connected = DisplayConnectionService.countExternalDisplays(dm) > 0;
+            boolean canToggle = connected || blackNeedsRestore;
+            LinearLayout blackRow = buildActionRow(act, pal, R.drawable.ic_lock_modern,
+                    act.getString(blackNeedsRestore
+                            ? R.string.ui_quick_black_off : R.string.ui_quick_black_on),
+                    act.getString(!canToggle ? R.string.ui_quick_black_needs_display
+                            : blackNeedsRestore ? R.string.ui_status_black_on
+                            : R.string.ui_quick_black_summary),
+                    blackNeedsRestore, false, () -> {
+                        if (blackNeedsRestore) {
+                            ForkFeatures.toggleBlackModeAsync(act);
+                            if (onActionComplete != null) onActionComplete.run();
+                            dialog.dismiss();
+                        } else {
+                            new androidx.appcompat.app.AlertDialog.Builder(act)
+                                    .setTitle(R.string.ui_black_confirm_title)
+                                    .setMessage(R.string.ui_black_confirm_message)
+                                    .setPositiveButton(R.string.ui_black_confirm_positive, (d, w) -> {
+                                        ForkFeatures.toggleBlackModeAsync(act);
+                                        if (onActionComplete != null) onActionComplete.run();
+                                        dialog.dismiss();
+                                    })
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show();
+                        }
+                    });
+            blackRow.setEnabled(canToggle);
+            blackRow.setAlpha(canToggle ? 1f : 0.55f);
+            list.addView(blackRow);
         }
 
         // Lock device action

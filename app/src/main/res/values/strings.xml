@@ -406,7 +406,7 @@
     <string name="ui_nav_about">About</string>
     <string name="ui_expand_hint">Tap header to expand or collapse</string>
     <string name="ui_no_extra_options">Default settings only</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.24</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.25</string>
     <string name="ui_profile_long_press_hint">Tap to view · Long-press to edit</string>
 
     <!-- kabu.24 UI structure & information screen strings -->
@@ -428,6 +428,13 @@
     <string name="ui_quick_option_tap_to_select">Tap to choose a value</string>
     <string name="ui_quick_lock_summary">Turn off the device screen immediately</string>
     <string name="ui_quick_black_summary">Toggle built-in panel black screen</string>
+    <string name="ui_quick_black_on">Black screen on</string>
+    <string name="ui_quick_black_off">Black screen off</string>
+    <string name="ui_quick_black_needs_display">Connect an external display first</string>
+    <string name="ui_status_black_off_disconnected">Black screen: OFF (connect a display to use)</string>
+    <string name="ui_black_confirm_title">Turn the built-in screen black?</string>
+    <string name="ui_black_confirm_message">The built-in panel will go completely dark.\n\nTo bring it back:\n• Tap this same button again\n• Use “Black off” in the TV-mode notification\n• Press the power button off and on</string>
+    <string name="ui_black_confirm_positive">Turn black</string>
     <string name="ui_about_subtitle">Better screen mirroring &amp; TV mode for Android</string>
     <string name="ui_about_version_fmt">Version %1$s (build %2$d)</string>
     <string name="ui_about_links_title">Links &amp; Releases</string>

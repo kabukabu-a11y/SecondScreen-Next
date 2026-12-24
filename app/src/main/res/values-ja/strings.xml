@@ -402,7 +402,7 @@
     <string name="ui_nav_about">情報</string>
     <string name="ui_expand_hint">見出しをタップして開閉</string>
     <string name="ui_no_extra_options">追加オプションなし</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.24</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.25</string>
     <string name="ui_profile_long_press_hint">タップで詳細 · 長押しで編集</string>
 
     <!-- kabu.24 UI structure & information screen strings -->
@@ -424,6 +424,13 @@
     <string name="ui_quick_option_tap_to_select">タップして値を選択</string>
     <string name="ui_quick_lock_summary">すぐに端末の画面をロックします</string>
     <string name="ui_quick_black_summary">本体画面の真っ黒表示を切り替えます</string>
+    <string name="ui_quick_black_on">黒画面オン</string>
+    <string name="ui_quick_black_off">黒画面オフ</string>
+    <string name="ui_quick_black_needs_display">外部ディスプレイ接続時のみ使えます</string>
+    <string name="ui_status_black_off_disconnected">黒画面: オフ（接続時のみ）</string>
+    <string name="ui_black_confirm_title">本体画面を真っ黒にしますか？</string>
+    <string name="ui_black_confirm_message">本体画面が完全に真っ暗になります。\n\n戻し方：\n・同じボタンをもう一度タップ\n・テレビモード通知の「真っ黒オフ」\n・電源ボタンをオフ→オン</string>
+    <string name="ui_black_confirm_positive">真っ黒にする</string>
     <string name="ui_about_subtitle">Android の外部ディスプレイ出力・テレビモードを快適に</string>
     <string name="ui_about_version_fmt">バージョン %1$s (build %2$d)</string>
     <string name="ui_about_links_title">リンク・最新版</string>
