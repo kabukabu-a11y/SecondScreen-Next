@@ -402,7 +402,7 @@
     <string name="ui_nav_about">情報</string>
     <string name="ui_expand_hint">見出しをタップして開閉</string>
     <string name="ui_no_extra_options">追加オプションなし</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.27</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.28</string>
     <string name="ui_profile_long_press_hint">タップで詳細 · 長押しで編集</string>
 
     <!-- kabu.24 UI structure & information screen strings -->

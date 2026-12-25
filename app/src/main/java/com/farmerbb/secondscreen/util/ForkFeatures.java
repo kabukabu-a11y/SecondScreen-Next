@@ -246,7 +246,11 @@ public final class ForkFeatures {
                 ShellResult result = execProcess(process, "shizuku");
                 Log.i(TAG, "[shizuku] " + command + " -> exit=" + result.exitCode
                         + (result.output.isEmpty() ? "" : " out=" + result.output));
-                if (result.ok())
+                // kabu.28: `am`/`cmd` often print Permission Denial yet
+                // exit 0 (shell uid cannot start activities on a
+                // non-default display). That is a failure: fall to root.
+                if (result.ok() && !result.output.contains("Permission Denial")
+                        && !result.output.contains("SecurityException"))
                     return result;
                 Log.w(TAG, "Shizuku command failed, falling back to root: " + command);
             } catch (Throwable t) {
@@ -1029,13 +1033,15 @@ public final class ForkFeatures {
             Log.i(TAG, "auto black skipped (delay option set to never)");
             return;
         }
-        final String mode = prefs.getString(KEY_BLACK_MODE, "clock");
+        // kabu.28: back to the original panel power-off method only.
+        // The black-clock activity lives on the built-in display, so in
+        // mirror mode it is mirrored to the TV and darkens the TV too.
+        // bl_power darkens only the built-in panel; the mirrored image
+        // keeps flowing to the external display.
+        prefs.edit().putString(KEY_BLACK_MODE, "panel").apply();
         if (delaySec == 0) {
             cancelPendingBlackDelay("immediate");
-            if ("panel".equals(mode))
-                setBlackModeInternal(appContext, true, false);
-            else
-                launchBlackClockInternal(appContext);
+            setBlackModeInternal(appContext, true, false);
             return;
         }
         cancelPendingBlackDelay("reschedule");
@@ -1066,11 +1072,8 @@ public final class ForkFeatures {
                     Log.i(TAG, "delayed auto black aborted: already active");
                     return;
                 }
-                String latestMode = latest.getString(KEY_BLACK_MODE, "clock");
-                if ("panel".equals(latestMode))
-                    setBlackModeInternal(appContext, true, false);
-                else
-                    launchBlackClockInternal(appContext);
+                latest.edit().putString(KEY_BLACK_MODE, "panel").apply();
+                setBlackModeInternal(appContext, true, false);
             });
         };
         synchronized (BLACK_DELAY_LOCK) {
@@ -1199,6 +1202,9 @@ public final class ForkFeatures {
             }
         }
         if (success) {
+            // kabu.28: never leave a black-clock activity on the built-in
+            // display; in mirror mode it would black out the TV as well.
+            stopBlackClock(context);
             // bl_power alone leaves touch + ambient display alive, so a tap
             // still pulses the clock. Suppress doze gestures while black.
             suppressDozeGestures(context);
@@ -1753,13 +1759,18 @@ public final class ForkFeatures {
                         + " -a android.intent.action.MAIN -c " + category
                         + " -f " + flagsHex + " " + targetArg;
 
-                ShellResult r = shizukuGranted() ? runShell(cmd) : runRoot(cmd);
-                // Only fall back from Shizuku to root on genuine command/permission
-                // failure; task-front warnings reflect ActivityTaskManager state, not privilege.
-                if ("shizuku".equals(r.via) && isAmStartFailure(r)) {
-                    Log.w(TAG, "auto-launch shizuku attempt " + (attempt + 1)
-                            + " failed (" + r.output + "), retrying via root immediately");
-                    r = runRoot(cmd);
+                // kabu.28: root first. Shizuku runs as shell (uid 2000),
+                // and shell is denied `am start --display <non-default>`
+                // (Permission Denial ... with launchDisplayId), which is
+                // exactly the toast seen for Projectivy. Only if root
+                // fails do we try the Shizuku route.
+                ShellResult r = runRoot(cmd);
+                if (isAmStartFailure(r) && shizukuGranted()) {
+                    Log.w(TAG, "auto-launch root attempt " + (attempt + 1)
+                            + " failed (" + r.output + "), retrying via shizuku");
+                    ShellResult r2 = runShell(cmd);
+                    if (!isAmStartFailure(r2) || isAmStartTaskWarning(r2))
+                        r = r2;
                 }
 
                 boolean failed = isAmStartFailure(r);
@@ -1802,20 +1813,58 @@ public final class ForkFeatures {
                 return;
             }
 
+            // kabu.28: mirror-mode fallback. When the external display
+            // is a mirror of the built-in one there is no separate task
+            // stack to launch onto, and --display is denied; launching
+            // on the built-in display is what actually shows on the TV.
+            // This is also the only way a HOME/launcher activity (e.g.
+            // Projectivy) can come to the front.
+            {
+                String homeCmd = "am start --user 0"
+                        + " -a android.intent.action.MAIN -c " + category
+                        + " -f " + (useClearTask ? "0x10208000" : "0x10200000")
+                        + " " + targetArg;
+                ShellResult hr = runRoot(homeCmd);
+                if (isAmStartFailure(hr) && shizukuGranted()) {
+                    ShellResult hr2 = runShell(homeCmd);
+                    if (!isAmStartFailure(hr2) || isAmStartTaskWarning(hr2))
+                        hr = hr2;
+                }
+                if (!isAmStartFailure(hr)
+                        && (Boolean.TRUE.equals(isPackageOnDisplay(displayId, pkg))
+                        || Boolean.TRUE.equals(isPackageOnDisplay(Display.DEFAULT_DISPLAY, pkg))
+                        || !isAmStartTaskWarning(hr))) {
+                    Log.i(TAG, "auto-launched on built-in display (mirror fallback, "
+                            + hr.via + "): " + pkg);
+                    return;
+                }
+                Log.w(TAG, "auto-launch built-in fallback failed: " + hr.via
+                        + " exit=" + hr.exitCode + ": " + extractAmStartMessage(hr));
+            }
+
             Log.w(TAG, "auto-launch shell unsuccessful after retries (" + lastDetail
                     + "), trying startActivity fallback");
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ActivityOptions options = ActivityOptions.makeBasic();
-                options.setLaunchDisplayId(displayId);
-                if (useClearTask)
-                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                context.startActivity(intent, options.toBundle());
-            } else {
+            if (useClearTask)
+                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ActivityOptions options = ActivityOptions.makeBasic();
+                    options.setLaunchDisplayId(displayId);
+                    context.startActivity(intent, options.toBundle());
+                } else {
+                    context.startActivity(intent);
+                }
+                Log.i(TAG, "auto-launched via startActivity fallback: " + pkg + " on display " + displayId);
+            } catch (Throwable externalError) {
+                // kabu.28: built-in display fallback (mirror mode / HOME).
+                Log.w(TAG, "auto-launch startActivity on display " + displayId
+                        + " failed, trying built-in display", externalError);
                 context.startActivity(intent);
+                Log.i(TAG, "auto-launched via startActivity built-in fallback: " + pkg);
             }
-            Log.i(TAG, "auto-launched via startActivity fallback: " + pkg + " on display " + displayId);
         } catch (Throwable t) {
-            if (Boolean.TRUE.equals(isPackageOnDisplay(displayId, pkg))) {
+            if (Boolean.TRUE.equals(isPackageOnDisplay(displayId, pkg))
+                    || Boolean.TRUE.equals(isPackageOnDisplay(Display.DEFAULT_DISPLAY, pkg))) {
                 Log.i(TAG, "auto-launch: " + pkg + " confirmed on display " + displayId
                         + " despite fallback exception (" + t.getClass().getSimpleName() + ")");
                 return;

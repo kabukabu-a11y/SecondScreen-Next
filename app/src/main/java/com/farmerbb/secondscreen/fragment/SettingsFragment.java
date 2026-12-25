@@ -353,8 +353,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_audio_output_title, R.array.fork_audio_output_entries, R.array.fork_audio_output_values);
         addSwitchRow(act, cDisplay, ForkFeatures.KEY_BLACK_AUTO, null,
                 R.string.fork_black_auto_title, R.string.fork_black_auto_summary, false);
-        addListRow(act, cDisplay, ForkFeatures.KEY_BLACK_MODE, ForkFeatures.KEY_BLACK_AUTO,
-                R.string.fork_black_mode_title, R.array.fork_black_mode_entries, R.array.fork_black_mode_values);
+        // kabu.28: black-screen style row removed; panel power-off only.
         addListRow(act, cDisplay, ForkFeatures.KEY_BLACK_DELAY_SEC, ForkFeatures.KEY_BLACK_AUTO,
                 R.string.fork_black_delay_title, R.array.fork_black_delay_entries, R.array.fork_black_delay_values);
         addSwitchRow(act, cDisplay, ForkFeatures.KEY_TOUCH_GUARD, null,
@@ -970,7 +969,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
     private String getListDefault(String key) {
         switch(key) {
             case ForkFeatures.KEY_THEME_MODE: return "system";
-            case ForkFeatures.KEY_BLACK_MODE: return "clock";
+            case ForkFeatures.KEY_BLACK_MODE: return "panel";
             case ForkFeatures.KEY_AUDIO_OUTPUT:
             case ForkFeatures.KEY_DISPLAY_TARGET:
             case ForkFeatures.KEY_INPUT_TARGET: return "auto";

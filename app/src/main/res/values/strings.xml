@@ -406,7 +406,7 @@
     <string name="ui_nav_about">About</string>
     <string name="ui_expand_hint">Tap header to expand or collapse</string>
     <string name="ui_no_extra_options">Default settings only</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.27</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.28</string>
     <string name="ui_profile_long_press_hint">Tap to view · Long-press to edit</string>
 
     <!-- kabu.24 UI structure & information screen strings -->
