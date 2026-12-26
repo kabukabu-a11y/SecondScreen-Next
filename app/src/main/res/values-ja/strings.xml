@@ -253,11 +253,11 @@
     <string name="fork_launcher_switch_summary">ディスプレイ接続中、デフォルトのランチャーを切り替える（Shizuku または root）</string>
     <string name="fork_launcher_select_title">接続中に使用するランチャー</string>
     <string name="fork_black_auto_title">接続時に真っ黒画面にする</string>
-    <string name="fork_black_auto_summary">ディスプレイ接続時に、本体画面を自動的に真っ黒にする</string>
+    <string name="fork_black_auto_summary">ディスプレイを刺した瞬間に本体画面を真っ黒にする（外部ディスプレイは通常表示）</string>
     <string name="fork_black_mode_title">真っ黒画面の方式</string>
     <string-array name="fork_black_mode_entries">
-        <item>黒画面＋時計（タップで時計、上スワイプで戻る）</item>
-        <item>パネル電源オフ（root）</item>
+        <item>黒画面＋時計（本体のみ・外部は通常表示）</item>
+        <item>パネル電源オフ（root・外部は通常表示）</item>
     </string-array>
     <string name="fork_black_tile">真っ黒画面</string>
     <string name="fork_black_toggle">真っ黒画面を切り替える</string>
@@ -402,7 +402,7 @@
     <string name="ui_nav_about">情報</string>
     <string name="ui_expand_hint">見出しをタップして開閉</string>
     <string name="ui_no_extra_options">追加オプションなし</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.28</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.29</string>
     <string name="ui_profile_long_press_hint">タップで詳細 · 長押しで編集</string>
 
     <!-- kabu.24 UI structure & information screen strings -->
@@ -457,6 +457,7 @@
     <string name="fork_autolaunch_reason_unknown">起動できませんでした</string>
     <string name="fork_black_delay_title">本体画面をオフにするまでの時間</string>
     <string-array name="fork_black_delay_entries">
+        <item>即時（刺した瞬間）</item>
         <item>端末のデフォルト</item>
         <item>オフ</item>
         <item>30秒後</item>
@@ -471,6 +472,7 @@
         <item>1日後</item>
     </string-array>
     <string-array name="fork_black_delay_values">
+        <item>0</item>
         <item>default</item>
         <item>-1</item>
         <item>30</item>

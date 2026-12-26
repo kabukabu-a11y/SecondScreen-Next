@@ -353,7 +353,11 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_audio_output_title, R.array.fork_audio_output_entries, R.array.fork_audio_output_values);
         addSwitchRow(act, cDisplay, ForkFeatures.KEY_BLACK_AUTO, null,
                 R.string.fork_black_auto_title, R.string.fork_black_auto_summary, false);
-        // kabu.28: black-screen style row removed; panel power-off only.
+        // kabu.29: style choice restored (root panel-off / black clock);
+        // both keep the external display showing its normal picture.
+        ForkFeatures.migrateBlackDelayKabu29(act);
+        addListRow(act, cDisplay, ForkFeatures.KEY_BLACK_MODE, ForkFeatures.KEY_BLACK_AUTO,
+                R.string.fork_black_mode_title, R.array.fork_black_mode_entries, R.array.fork_black_mode_values);
         addListRow(act, cDisplay, ForkFeatures.KEY_BLACK_DELAY_SEC, ForkFeatures.KEY_BLACK_AUTO,
                 R.string.fork_black_delay_title, R.array.fork_black_delay_entries, R.array.fork_black_delay_values);
         addSwitchRow(act, cDisplay, ForkFeatures.KEY_TOUCH_GUARD, null,
@@ -941,10 +945,8 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                         || ForkFeatures.KEY_USB_DONGLE.equals(pr.dependency);
                 enabled = prefMain.getBoolean(pr.dependency, depDef);
             }
-            if(ForkFeatures.KEY_BLACK_AUTO.equals(pr.key) && !ForkFeatures.blackModeSupported()) {
-                enabled = false;
-                setSummary(pr, getString(R.string.fork_black_unsupported));
-            }
+            // kabu.29: no bl_power node no longer disables auto-black;
+            // panel mode falls back to the black clock.
             if("fork_exact_alarm".equals(pr.key) && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 enabled = false;
             }
@@ -973,7 +975,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             case ForkFeatures.KEY_AUDIO_OUTPUT:
             case ForkFeatures.KEY_DISPLAY_TARGET:
             case ForkFeatures.KEY_INPUT_TARGET: return "auto";
-            case ForkFeatures.KEY_BLACK_DELAY_SEC: return "default";
+            case ForkFeatures.KEY_BLACK_DELAY_SEC: return "0";
             case ForkFeatures.KEY_OVERSCAN_EXPAND:
             case ForkFeatures.KEY_BLACK_FAILSAFE_HOURS:
             case ForkFeatures.KEY_POINTER_SPEED: return "0";

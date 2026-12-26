@@ -72,6 +72,8 @@ public final class ForkFeatures {
     public static final String KEY_BLACK_AUTO = "fork_black_auto";           // boolean
     public static final String KEY_BLACK_MODE = "fork_black_mode";           // clock|panel
     public static final String KEY_BLACK_ACTIVE = "fork_black_active";       // boolean
+    public static final String KEY_BLACK_CLOCK_ACTIVE = "fork_black_clock_active"; // boolean
+    public static final String KEY_BLACK_CLOCK_TOKEN = "fork_black_clock_token";   // long
     public static final String KEY_BLACK_DOZE_SAVED = "fork_black_doze_saved"; // k=v;k=v
     public static final String KEY_AUDIO_OUTPUT = "fork_audio_output";       // auto|bluetooth|speaker|usb
     public static final String KEY_DISPLAY_TARGET = "fork_display_target";   // auto|builtin|external
@@ -120,6 +122,9 @@ public final class ForkFeatures {
     // kabu.27: delay before turning off built-in screen on connect
     // ("0" = immediate, "3"/"5"/"10"/"30" = seconds, "-1" = do not turn off)
     public static final String KEY_BLACK_DELAY_SEC = "fork_black_delay_sec";
+    // kabu.29: one-time migration so "plug in -> built-in dark immediately"
+    // is the default again (kabu.27/28 waited for the device timeout).
+    public static final String KEY_BLACK_DELAY_MIGRATED29 = "fork_black_delay_migrated29";
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final java.util.concurrent.atomic.AtomicLong BLACK_DELAY_GEN =
@@ -365,6 +370,15 @@ public final class ForkFeatures {
         // Launcher first, on its own priority thread (kabu.15).
         if (prefsNow.getBoolean(KEY_LAUNCHER_SWITCH, false))
             LAUNCHER_EXECUTOR.execute(() -> switchLauncher(appContext, true));
+        // kabu.29: black out the built-in panel the moment the cable is
+        // plugged in. Queue this BEFORE the other connect hooks (IME,
+        // audio, TV mode, ...) so it is not stuck behind them on the
+        // single-thread executor. The external display is left alone:
+        // panel mode only powers down the built-in backlight node, clock
+        // mode only puts a black activity on the built-in display.
+        migrateBlackDelayKabu29(appContext);
+        if (prefsNow.getBoolean(KEY_BLACK_AUTO, false))
+            scheduleAutoBlack(appContext, displayId, U.getPrefMain(appContext));
         runAsync(() -> {
             SharedPreferences prefMain = U.getPrefMain(appContext);
             recordConnectedDisplay(appContext, displayId);
@@ -383,9 +397,6 @@ public final class ForkFeatures {
             applyTvMode(appContext, true, autolaunchIsTvApp ? autolaunchPkg : null);
             syncUsbDongle(appContext, false);
             updateTvNotification(appContext);
-            if (prefMain.getBoolean(KEY_BLACK_AUTO, false)) {
-                scheduleAutoBlack(appContext, displayId, prefMain);
-            }
             // kabu.16: remote (mouse) input target: hand key focus to the
             // external display unless an auto-launched app already takes it.
             if (preferRemoteInput(appContext)
@@ -979,11 +990,36 @@ public final class ForkFeatures {
 
     // --------------------------------------------------------- black clock
 
-    // kabu.27: black-screen delay option. "default" (the default) follows
-    // the device screen-off timeout, "-1" is off, otherwise seconds.
+    // kabu.29: one-time migration of the kabu.27/28 delay default.
+    // "default" (device timeout) made the panel stay lit long after
+    // plugging in; the requested behaviour is immediate. Only the old
+    // default value is migrated, once; a later explicit choice of
+    // "device default" in settings is respected.
+    public static void migrateBlackDelayKabu29(Context context) {
+        SharedPreferences prefs = U.getPrefMain(context);
+        if (prefs.getBoolean(KEY_BLACK_DELAY_MIGRATED29, false))
+            return;
+        String raw = prefs.getString(KEY_BLACK_DELAY_SEC, null);
+        SharedPreferences.Editor editor = prefs.edit()
+                .putBoolean(KEY_BLACK_DELAY_MIGRATED29, true);
+        if (raw == null || raw.isEmpty() || "default".equals(raw))
+            editor.putString(KEY_BLACK_DELAY_SEC, "0");
+        editor.apply();
+    }
+
+    public static String getBlackMode(SharedPreferences prefs) {
+        String mode = prefs != null ? prefs.getString(KEY_BLACK_MODE, "panel") : "panel";
+        return "clock".equals(mode) ? "clock" : "panel";
+    }
+
+    // kabu.27/29: black-screen delay option. "0" (the default) is
+    // immediate on plug-in, "default" follows the device screen-off
+    // timeout, "-1" is off, otherwise seconds.
     public static int getBlackDelaySeconds(Context context, SharedPreferences prefs) {
-        String raw = prefs != null ? prefs.getString(KEY_BLACK_DELAY_SEC, "default") : "default";
-        if (raw == null || raw.isEmpty() || "default".equals(raw) || "0".equals(raw))
+        String raw = prefs != null ? prefs.getString(KEY_BLACK_DELAY_SEC, "0") : "0";
+        if (raw == null || raw.isEmpty() || "0".equals(raw))
+            return 0;
+        if ("default".equals(raw))
             return deviceDefaultBlackDelaySeconds(context);
         try {
             int val = Integer.parseInt(raw.trim());
@@ -1033,15 +1069,9 @@ public final class ForkFeatures {
             Log.i(TAG, "auto black skipped (delay option set to never)");
             return;
         }
-        // kabu.28: back to the original panel power-off method only.
-        // The black-clock activity lives on the built-in display, so in
-        // mirror mode it is mirrored to the TV and darkens the TV too.
-        // bl_power darkens only the built-in panel; the mirrored image
-        // keeps flowing to the external display.
-        prefs.edit().putString(KEY_BLACK_MODE, "panel").apply();
         if (delaySec == 0) {
             cancelPendingBlackDelay("immediate");
-            setBlackModeInternal(appContext, true, false);
+            runAsync(() -> activateBlackMode(appContext, false));
             return;
         }
         cancelPendingBlackDelay("reschedule");
@@ -1072,8 +1102,7 @@ public final class ForkFeatures {
                     Log.i(TAG, "delayed auto black aborted: already active");
                     return;
                 }
-                latest.edit().putString(KEY_BLACK_MODE, "panel").apply();
-                setBlackModeInternal(appContext, true, false);
+                activateBlackMode(appContext, false);
             });
         };
         synchronized (BLACK_DELAY_LOCK) {
@@ -1081,6 +1110,34 @@ public final class ForkFeatures {
         }
         MAIN_HANDLER.postDelayed(trigger, delaySec * 1000L);
         Log.i(TAG, "auto black scheduled in " + delaySec + "s (gen=" + gen + ", display=" + displayId + ")");
+    }
+
+    // kabu.29: turn the built-in panel black in the selected style,
+    // leaving the external display showing its normal picture.
+    //  - "panel" (root): bl_power off for the built-in backlight node
+    //    only. If root / the node is unavailable, fall back to the black
+    //    clock so the panel still goes dark instead of doing nothing.
+    //  - "clock": black activity on the built-in display only (no
+    //    window-brightness dimming, never focusable, so the external
+    //    display keeps its normal brightness and input focus).
+    // Blocking for panel mode; call from a background thread.
+    public static boolean activateBlackMode(Context context, boolean showToast) {
+        String mode = getBlackMode(U.getPrefMain(context));
+        if ("clock".equals(mode)) {
+            // Never stack the clock on a powered-down panel.
+            if (blackModeNeedsRestore(context)
+                    && !U.getPrefMain(context).getBoolean(KEY_BLACK_CLOCK_ACTIVE, false))
+                restoreBlackMode(context, false, "clock-switch");
+            launchBlackClockInternal(context);
+            return true;
+        }
+        boolean ok = setBlackModeInternal(context, true, showToast);
+        if (!ok) {
+            Log.w(TAG, "panel black failed, falling back to black clock");
+            launchBlackClockInternal(context);
+            return true;
+        }
+        return true;
     }
 
     // Black screen UI (tap for clock, swipe up to exit) on the built-in
@@ -1091,9 +1148,15 @@ public final class ForkFeatures {
     }
 
     private static void launchBlackClockInternal(Context context) {
+        long token = System.nanoTime();
+        U.getPrefMain(context).edit()
+                .putLong(KEY_BLACK_CLOCK_TOKEN, token)
+                .putBoolean(KEY_BLACK_CLOCK_ACTIVE, true)
+                .commit();
         Intent intent = new Intent(context,
                 com.farmerbb.secondscreen.activity.BlackClockActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        intent.putExtra(com.farmerbb.secondscreen.activity.BlackClockActivity.EXTRA_TOKEN, token);
         // Always on the built-in panel, even if focus is on the external
         // display or desktop mode is active.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1103,13 +1166,35 @@ public final class ForkFeatures {
         } else {
             context.startActivity(intent);
         }
+        requestTileUpdate(context);
+        updateTvNotification(context);
     }
 
     public static void stopBlackClock(Context context) {
         cancelPendingBlackDelay("stop-clock");
+        // Invalidate the token first: a clock activity that has not
+        // registered its finish receiver yet still sees the mismatch
+        // in onCreate and finishes instead of staying on the panel.
+        U.getPrefMain(context).edit()
+                .putLong(KEY_BLACK_CLOCK_TOKEN, 0L)
+                .putBoolean(KEY_BLACK_CLOCK_ACTIVE, false)
+                .commit();
         context.sendBroadcast(new Intent(
                 com.farmerbb.secondscreen.activity.BlackClockActivity.ACTION_FINISH)
                 .setPackage(context.getPackageName()));
+    }
+
+    public static boolean isBlackClockTokenCurrent(Context context, long token) {
+        return token != 0L
+                && U.getPrefMain(context).getLong(KEY_BLACK_CLOCK_TOKEN, 0L) == token;
+    }
+
+    public static void onBlackClockDestroyed(Context context, long token) {
+        SharedPreferences prefs = U.getPrefMain(context);
+        if (prefs.getLong(KEY_BLACK_CLOCK_TOKEN, 0L) == token)
+            prefs.edit().putBoolean(KEY_BLACK_CLOCK_ACTIVE, false).apply();
+        requestTileUpdate(context);
+        updateTvNotification(context);
     }
 
     // ------------------------------------------------------------ black mode
@@ -1138,21 +1223,44 @@ public final class ForkFeatures {
                     nodes.add(new File(path));
             }
         }
-        blPowerNodesCache = nodes;
-        Log.i(TAG, "black mode: bl_power nodes via root: " + nodes);
-        return nodes;
+        // kabu.29: only the built-in panel node may be powered down.
+        // Writing every bl_power node also darkened the external
+        // display when it registered its own backlight node.
+        List<File> builtIn = new ArrayList<>();
+        List<File> unknown = new ArrayList<>();
+        for (File node : nodes) {
+            String path = node.getAbsolutePath().toLowerCase(java.util.Locale.ROOT);
+            if (path.contains("hdmi") || path.contains("displayport")
+                    || path.contains("external") || path.contains("usb")
+                    || path.contains("typec") || path.contains("/dp"))
+                continue;
+            if (path.contains("panel") || path.contains("internal")
+                    || path.contains("lcd") || path.contains("oled")
+                    || path.contains("builtin"))
+                builtIn.add(node);
+            else
+                unknown.add(node);
+        }
+        List<File> selected = !builtIn.isEmpty() ? builtIn
+                : (unknown.size() == 1 ? unknown : builtIn);
+        blPowerNodesCache = selected;
+        Log.i(TAG, "black mode: bl_power nodes via root: " + nodes
+                + " built-in only: " + selected);
+        return selected;
     }
 
-    // Cheap UI-thread check. Unknown (not probed yet) counts as supported so
-    // the feature is not pre-disabled by a probe the app process cannot do;
-    // the real verdict comes from the root probe in setBlackMode().
+    // Cheap UI-thread check. kabu.29: always supported as a feature:
+    // panel mode falls back to the black clock when root / a built-in
+    // bl_power node is unavailable, so the UI must not hide or disable
+    // the black-screen controls (that read as "root mode is gone").
     public static boolean blackModeSupported() {
-        List<File> cached = blPowerNodesCache;
-        return cached == null || !cached.isEmpty();
+        return true;
     }
 
     public static boolean isBlackModeActive(Context context) {
-        return U.getPrefMain(context).getBoolean(KEY_BLACK_ACTIVE, false);
+        SharedPreferences prefs = U.getPrefMain(context);
+        return prefs.getBoolean(KEY_BLACK_ACTIVE, false)
+                || prefs.getBoolean(KEY_BLACK_CLOCK_ACTIVE, false);
     }
 
     // Powers the built-in panel off (on=true, bl_power=4) or back on
@@ -1160,13 +1268,24 @@ public final class ForkFeatures {
     // background thread.
     public static boolean setBlackMode(Context context, boolean on, boolean showToast) {
         cancelPendingBlackDelay(on ? "manual-black-on" : "manual-black-off");
-        return setBlackModeInternal(context, on, showToast);
+        if (!on)
+            return restoreBlackMode(context, showToast, "off");
+        return activateBlackMode(context, showToast);
     }
 
     private static boolean setBlackModeInternal(Context context, boolean on, boolean showToast) {
         if (!on)
             return restoreBlackMode(context, showToast, "off");
         SharedPreferences prefMain = U.getPrefMain(context);
+        // kabu.29: close any black-clock activity first and give it a
+        // moment to leave the built-in display, so its black frame is
+        // not what the external display keeps showing.
+        if (prefMain.getBoolean(KEY_BLACK_CLOCK_ACTIVE, false)) {
+            stopBlackClock(context);
+            try { Thread.sleep(300); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         List<File> nodes = probeBlPowerNodes();
         if (nodes == null) {
             if (showToast)
@@ -1202,9 +1321,6 @@ public final class ForkFeatures {
             }
         }
         if (success) {
-            // kabu.28: never leave a black-clock activity on the built-in
-            // display; in mirror mode it would black out the TV as well.
-            stopBlackClock(context);
             // bl_power alone leaves touch + ambient display alive, so a tap
             // still pulses the clock. Suppress doze gestures while black.
             suppressDozeGestures(context);
@@ -1321,6 +1437,7 @@ public final class ForkFeatures {
     public static boolean blackModeNeedsRestore(Context context) {
         SharedPreferences prefMain = U.getPrefMain(context);
         return prefMain.getBoolean(KEY_BLACK_ACTIVE, false)
+                || prefMain.getBoolean(KEY_BLACK_CLOCK_ACTIVE, false)
                 || prefMain.getBoolean(KEY_BLACK_PENDING, false)
                 || prefMain.getString(KEY_BLACK_DOZE_SAVED, null) != null;
     }

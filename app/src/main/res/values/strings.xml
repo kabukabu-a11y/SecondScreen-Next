@@ -253,11 +253,11 @@
     <string name="fork_launcher_switch_summary">Switch the default launcher while a display is connected (Shizuku or root)</string>
     <string name="fork_launcher_select_title">Launcher to use while connected</string>
     <string name="fork_black_auto_title">Black screen on connect</string>
-    <string name="fork_black_auto_summary">Black out the built-in panel automatically when a display is connected</string>
+    <string name="fork_black_auto_summary">Black out the built-in panel immediately when a display is connected (external display stays on)</string>
     <string name="fork_black_mode_title">Black screen style</string>
     <string-array name="fork_black_mode_entries">
-        <item>Black clock (tap for clock, swipe up to exit)</item>
-        <item>Panel power off (root)</item>
+        <item>Black clock on built-in only (external stays on)</item>
+        <item>Panel power off (root, external stays on)</item>
     </string-array>
     <string-array name="fork_black_mode_values">
         <item>clock</item>
@@ -406,7 +406,7 @@
     <string name="ui_nav_about">About</string>
     <string name="ui_expand_hint">Tap header to expand or collapse</string>
     <string name="ui_no_extra_options">Default settings only</string>
-    <string name="ui_glass_badge">v2.9.4+kabu.28</string>
+    <string name="ui_glass_badge">v2.9.4+kabu.29</string>
     <string name="ui_profile_long_press_hint">Tap to view · Long-press to edit</string>
 
     <!-- kabu.24 UI structure & information screen strings -->
@@ -461,6 +461,7 @@
     <string name="fork_autolaunch_reason_unknown">Could not start app</string>
     <string name="fork_black_delay_title">Delay before turning off built-in screen</string>
     <string-array name="fork_black_delay_entries">
+        <item>Immediately (on plug-in)</item>
         <item>Device default</item>
         <item>Off</item>
         <item>After 30 seconds</item>
@@ -475,6 +476,7 @@
         <item>After 1 day</item>
     </string-array>
     <string-array name="fork_black_delay_values">
+        <item>0</item>
         <item>default</item>
         <item>-1</item>
         <item>30</item>
