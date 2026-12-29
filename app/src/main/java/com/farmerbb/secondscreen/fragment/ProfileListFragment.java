@@ -39,7 +39,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -49,6 +48,7 @@ import com.farmerbb.secondscreen.activity.DebugModeActivity;
 import com.farmerbb.secondscreen.activity.MainActivity;
 import com.farmerbb.secondscreen.fragment.dialog.NewProfileDialogFragment;
 import com.farmerbb.secondscreen.service.DisplayConnectionService;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 import com.farmerbb.secondscreen.ui.ModernQuickActionsDialog;
 import com.farmerbb.secondscreen.ui.QuickActionsEngine;
 import com.farmerbb.secondscreen.ui.UiStyle;
@@ -180,15 +180,14 @@ public final class ProfileListFragment extends Fragment {
                 } else {
                     // kabu.25: explain how to get the panel back before it
                     // goes dark, so nobody is left tapping blind.
-                    new AlertDialog.Builder(act)
-                            .setTitle(R.string.ui_black_confirm_title)
-                            .setMessage(R.string.ui_black_confirm_message)
-                            .setPositiveButton(R.string.ui_black_confirm_positive, (d, w) -> {
+                    ModernDialogs.message(act, R.drawable.ic_lock_modern,
+                            act.getString(R.string.ui_black_confirm_title),
+                            act.getString(R.string.ui_black_confirm_message),
+                            act.getString(R.string.ui_black_confirm_positive), () -> {
                                 ForkFeatures.toggleBlackModeAsync(act);
                                 scheduleStatusRefresh();
-                            })
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .show();
+                            },
+                            act.getString(android.R.string.cancel), null).show();
                 }
             });
         }

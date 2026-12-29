@@ -15,7 +15,7 @@
 
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" >
 
-    <ListPreference
+    <com.farmerbb.secondscreen.ui.ModernListPreference
         android:defaultValue="turn-off"
         android:entries="@array/pref_notification_action_list"
         android:entryValues="@array/pref_notification_action_list_values"
@@ -24,7 +24,7 @@
         android:positiveButtonText="@null"
         android:title="@string/pref_title_notification_action_2" />
 
-    <ListPreference
+    <com.farmerbb.secondscreen.ui.ModernListPreference
         android:defaultValue="lock-device"
         android:entries="@array/pref_notification_action_list"
         android:entryValues="@array/pref_notification_action_list_values"

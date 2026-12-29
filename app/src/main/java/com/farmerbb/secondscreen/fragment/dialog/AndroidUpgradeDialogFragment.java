@@ -19,56 +19,39 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.os.Bundle;
-import androidx.appcompat.app.AlertDialog;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 
-// DialogFragment shown when SecondScreen is running on a version of Android it has not been
-// tested on.  SecondScreen shows this dialog on app startup when it detects a newer platform
-// API version than the highest version supported, as hardcoded in MainActivity.
+// Shown after an Android upgrade.
+// kabu.30: rendered as a modern bottom sheet (ModernDialogs) instead of a legacy AlertDialog.
 public final class AndroidUpgradeDialogFragment extends DialogFragment {
 
-/* The activity that creates an instance of this dialog fragment must
- * implement this interface in order to receive event call backs.
- * Each method passes the DialogFragment in case the host needs to query it. */
     public interface Listener {
         void onUpgradeDialogPositiveClick(DialogFragment dialog);
         void onUpgradeDialogNegativeClick(DialogFragment dialog);
     }
 
-    // Use this instance of the interface to deliver action events
     Listener listener;
 
-    // Override the Fragment.onAttach() method to instantiate the Listener
     @SuppressWarnings("deprecation")
     @Override
     public void onAttach(Activity activity) {
         super.onAttach(activity);
-        // Verify that the host activity implements the callback interface
         try {
-            // Instantiate the Listener so we can send events to the host
             listener = (Listener) activity;
         } catch (ClassCastException e) {
-            // The activity doesn't implement the interface, throw exception
-            throw new ClassCastException(activity
-                    + " must implement Listener");
+            throw new ClassCastException(activity + " must implement Listener");
         }
     }
 
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-
-        // Use the Builder class for convenient dialog construction
-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-        builder.setMessage(R.string.dialog_upgrade_message)
-        .setTitle(R.string.safeguard_title)
-        .setPositiveButton(R.string.action_ok, (dialog, id) -> listener.onUpgradeDialogPositiveClick(this))
-        .setNegativeButton(R.string.check_for_update, (dialog, id) -> listener.onUpgradeDialogNegativeClick(this));
-
-        // Prevent the user from cancelling this particular dialog
         setCancelable(false);
-
-        // Create the AlertDialog object and return it
-        return builder.create();
+        return ModernDialogs.message(getActivity(), R.drawable.ic_shield_modern,
+                getString(R.string.safeguard_title),
+                getString(R.string.dialog_upgrade_message),
+                getString(R.string.action_ok), () -> listener.onUpgradeDialogPositiveClick(this),
+                getString(R.string.check_for_update), () -> listener.onUpgradeDialogNegativeClick(this));
     }
 }

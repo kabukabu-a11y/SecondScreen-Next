@@ -16,72 +16,58 @@
 package com.farmerbb.secondscreen.fragment.dialog;
 
 import android.app.Activity;
-import android.os.Handler;
-import androidx.appcompat.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.Button;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 
 // This is the warning message shown when SecondScreen is run for the first time.  The user must
 // accept the terms in this dialog before they can proceed any further in the app.  If the user
 // declines the terms, they are offered to uninstall the app via the standard system dialog.
+// kabu.30: rendered as a modern bottom sheet (ModernDialogs) instead of a legacy AlertDialog.
 public final class FirstRunDialogFragment extends DialogFragment {
 
-    /* The activity that creates an instance of this dialog fragment must
-     * implement this interface in order to receive event call backs.
-     * Each method passes the DialogFragment in case the host needs to query it. */
     public interface Listener {
         void onFirstRunDialogPositiveClick();
         void onFirstRunDialogNegativeClick();
     }
 
-    // Use this instance of the interface to deliver action events
     Listener listener;
 
-    private int secondsLeft = 5;
-    private boolean isStarted = false;
-
-    // Override the Fragment.onAttach() method to instantiate the Listener
     @SuppressWarnings("deprecation")
     @Override
     public void onAttach(Activity activity) {
         super.onAttach(activity);
-        // Verify that the host activity implements the callback interface
         try {
-            // Instantiate the Listener so we can send events to the host
             listener = (Listener) activity;
         } catch (ClassCastException e) {
-            // The activity doesn't implement the interface, throw exception
-            throw new ClassCastException(activity
-                    + " must implement Listener");
+            throw new ClassCastException(activity + " must implement Listener");
         }
     }
 
+    private int secondsLeft = 5;
+    private boolean isStarted = false;
+
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        // Use the Builder class for convenient dialog construction
-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-        builder.setMessage(R.string.first_run)
-                .setTitle(R.string.welcome)
-                .setPositiveButton(R.string.accept, (dialog, id) -> listener.onFirstRunDialogPositiveClick())
-                .setNegativeButton(R.string.decline, (dialog, id) -> listener.onFirstRunDialogNegativeClick());
-
-        // Prevent the user from cancelling this particular dialog
         setCancelable(false);
-
-        // Create the AlertDialog object and return it
-        return builder.create();
+        return ModernDialogs.message(getActivity(), R.drawable.ic_info_modern,
+                getString(R.string.welcome),
+                getString(R.string.first_run),
+                getString(R.string.accept), () -> listener.onFirstRunDialogPositiveClick(),
+                getString(R.string.decline), () -> listener.onFirstRunDialogNegativeClick());
     }
 
     @Override
     public void onStart() {
         super.onStart();
         isStarted = true;
-
-        startCountdown((AlertDialog) getDialog());
+        startCountdown();
     }
 
     @Override
@@ -90,20 +76,24 @@ public final class FirstRunDialogFragment extends DialogFragment {
         super.onStop();
     }
 
-    private void startCountdown(AlertDialog dialog) {
-        if(!isStarted) return;
-
-        Button button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        if(secondsLeft == 0) {
+    private void startCountdown() {
+        if (!isStarted)
+            return;
+        Button button = ModernDialogs.positiveButton(getDialog());
+        if (button == null) {
+            new Handler(Looper.getMainLooper()).postDelayed(this::startCountdown, 100);
+            return;
+        }
+        if (secondsLeft == 0) {
             button.setEnabled(true);
+            button.setAlpha(1f);
             button.setText(getString(R.string.accept));
             return;
         }
-
         button.setEnabled(false);
+        button.setAlpha(0.55f);
         button.setText(getString(R.string.accept_alt, secondsLeft));
         secondsLeft--;
-
-        new Handler().postDelayed(() -> startCountdown(dialog), 1000);
+        new Handler(Looper.getMainLooper()).postDelayed(this::startCountdown, 1000);
     }
 }

@@ -44,7 +44,6 @@ import android.preference.PreferenceManager;
 import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
-import androidx.appcompat.app.AlertDialog;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.Surface;
@@ -1101,13 +1100,13 @@ public final class U {
 
     // Shows an error dialog when permissions cannot be granted
     public static void showErrorDialog(final Context context, String appopCmd) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(R.string.error_dialog_title)
-                .setMessage(context.getString(R.string.error_dialog_message, BuildConfig.APPLICATION_ID, appopCmd))
-                .setPositiveButton(R.string.action_ok, null);
-
-        AlertDialog dialog = builder.create();
-        dialog.show();
+        if (!(context instanceof android.app.Activity))
+            return;
+        com.farmerbb.secondscreen.ui.ModernDialogs.message(
+                (android.app.Activity) context, R.drawable.ic_info_modern,
+                context.getString(R.string.error_dialog_title),
+                context.getString(R.string.error_dialog_message, BuildConfig.APPLICATION_ID, appopCmd),
+                context.getString(R.string.action_ok), null, null, null).show();
     }
 
     // Clears the default home screen

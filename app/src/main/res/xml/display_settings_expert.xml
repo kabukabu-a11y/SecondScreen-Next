@@ -23,7 +23,7 @@
             android:title="@string/pref_title_resolution" >
         </Preference>
 
-        <EditTextPreference
+        <com.farmerbb.secondscreen.ui.ModernEditTextPreference
             android:defaultValue="reset"
             android:inputType="number"
             android:key="density"
@@ -37,7 +37,7 @@
             android:title="@string/pref_title_overscan_settings" >
         </Preference>
 
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="do-nothing"
             android:entries="@array/pref_immersive_list"
             android:entryValues="@array/pref_immersive_list_values"
@@ -45,7 +45,7 @@
             android:negativeButtonText="@null"
             android:positiveButtonText="@null"
             android:title="@string/pref_title_immersive" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="do-nothing"
             android:entries="@array/pref_rotation_list"
             android:entryValues="@array/pref_rotation_list_values"
@@ -53,7 +53,7 @@
             android:negativeButtonText="@null"
             android:positiveButtonText="@null"
             android:title="@string/pref_title_rotation" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="do-nothing"
             android:entries="@array/pref_ui_refresh_list"
             android:entryValues="@array/pref_ui_refresh_list_values"
@@ -61,7 +61,7 @@
             android:negativeButtonText="@null"
             android:positiveButtonText="@null"
             android:title="@string/pref_title_ui_refresh" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="do-nothing"
             android:entries="@array/pref_screen_timeout_list"
             android:entryValues="@array/pref_screen_timeout_list_values"
@@ -69,7 +69,7 @@
             android:negativeButtonText="@null"
             android:positiveButtonText="@null"
             android:title="@string/pref_title_screen_timeout" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="landscape"
             android:entries="@array/pref_hdmi_rotation_list"
             android:entryValues="@array/pref_hdmi_rotation_list_values"

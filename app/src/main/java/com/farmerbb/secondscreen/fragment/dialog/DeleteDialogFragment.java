@@ -19,49 +19,37 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.os.Bundle;
-import androidx.appcompat.app.AlertDialog;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 
-// DialogFragment shown when the Delete button is pressed in ProfileEditFragment or ProfileViewFragment
+// Delete-profile confirmation.
+// kabu.30: rendered as a modern bottom sheet (ModernDialogs) instead of a legacy AlertDialog.
 public final class DeleteDialogFragment extends DialogFragment {
 
-    /* The activity that creates an instance of this dialog fragment must
-     * implement this interface in order to receive event call backs.
-     * Each method passes the DialogFragment in case the host needs to query it. */
     public interface Listener {
         void onDeleteDialogPositiveClick(DialogFragment dialog);
     }
 
-    // Use this instance of the interface to deliver action events
     Listener listener;
 
-    // Override the Fragment.onAttach() method to instantiate the Listener
     @SuppressWarnings("deprecation")
     @Override
     public void onAttach(Activity activity) {
         super.onAttach(activity);
-        // Verify that the host activity implements the callback interface
         try {
-            // Instantiate the Listener so we can send events to the host
             listener = (Listener) activity;
         } catch (ClassCastException e) {
-            // The activity doesn't implement the interface, throw exception
-            throw new ClassCastException(activity
-                    + " must implement Listener");
+            throw new ClassCastException(activity + " must implement Listener");
         }
     }
 
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        // Use the Builder class for convenient dialog construction
-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-        builder.setMessage(R.string.dialog_are_you_sure)
-        .setTitle(R.string.dialog_delete_button_title)
-        .setPositiveButton(R.string.action_delete, (dialog, id) -> listener.onDeleteDialogPositiveClick(this))
-        .setNegativeButton(R.string.action_cancel, (dialog, id) -> {});
-
-        // Create the AlertDialog object and return it
-        return builder.create();
+        return ModernDialogs.message(getActivity(), R.drawable.ic_close_modern,
+                getString(R.string.dialog_delete_button_title),
+                getString(R.string.dialog_are_you_sure),
+                getString(R.string.action_delete), () -> listener.onDeleteDialogPositiveClick(this),
+                getString(R.string.action_cancel), null, true);
     }
 }

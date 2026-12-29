@@ -16,69 +16,55 @@
 package com.farmerbb.secondscreen.fragment.dialog;
 
 import android.app.Activity;
-import androidx.appcompat.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.os.Bundle;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 
-// DialogFragment shown when the user is attempting to save an edited profile, and the profile they
-// are editing is the currently active profile.
-// It will offer to reload the profile in order to apply any changed settings.
+// Shown when saving the currently active profile.
+// kabu.30: rendered as a modern bottom sheet (ModernDialogs) instead of a legacy AlertDialog.
 public final class ReloadProfileDialogFragment extends DialogFragment {
 
-    /* The activity that creates an instance of this dialog fragment must
-     * implement this interface in order to receive event call backs.
-     * Each method passes the DialogFragment in case the host needs to query it. */
     public interface Listener {
         void onReloadDialogPositiveClick(String filename, boolean isEdit, boolean returnToList);
         void onReloadDialogNegativeClick(String filename, boolean isEdit, boolean returnToList);
     }
 
-    // Use this instance of the interface to deliver action events
     Listener listener;
 
-    // Override the Fragment.onAttach() method to instantiate the Listener
     @SuppressWarnings("deprecation")
     @Override
     public void onAttach(Activity activity) {
         super.onAttach(activity);
-        // Verify that the host activity implements the callback interface
         try {
-            // Instantiate the Listener so we can send events to the host
             listener = (Listener) activity;
         } catch (ClassCastException e) {
-            // The activity doesn't implement the interface, throw exception
-            throw new ClassCastException(activity
-                    + " must implement Listener");
+            throw new ClassCastException(activity + " must implement Listener");
         }
     }
 
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        // Use the Builder class for convenient dialog construction
-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-        builder.setTitle(R.string.dialog_reload_profile_title)
-        .setMessage(R.string.editing_current_profile)
-        .setPositiveButton(R.string.action_save_reload, (dialog, id) -> {
-            if(getArguments() != null)
-                listener.onReloadDialogPositiveClick(getArguments().getString("filename"),
-                    getArguments().getBoolean("is-edit"),
-                    getArguments().getBoolean("return-to-list"));
-            else
-                listener.onReloadDialogPositiveClick(null, false, false);
-        })
-        .setNegativeButton(R.string.action_save_only, (dialog, id) -> {
-            if(getArguments() != null)
-                listener.onReloadDialogNegativeClick(getArguments().getString("filename"),
-                        getArguments().getBoolean("is-edit"),
-                        getArguments().getBoolean("return-to-list"));
-            else
-                listener.onReloadDialogNegativeClick(null, false, false);
-        });
-
-        // Create the AlertDialog object and return it
-        return builder.create();
+        return ModernDialogs.message(getActivity(), R.drawable.ic_reset_modern,
+                getString(R.string.dialog_reload_profile_title),
+                getString(R.string.editing_current_profile),
+                getString(R.string.action_save_reload), () -> {
+                    if (getArguments() != null)
+                        listener.onReloadDialogPositiveClick(getArguments().getString("filename"),
+                                getArguments().getBoolean("is-edit"),
+                                getArguments().getBoolean("return-to-list"));
+                    else
+                        listener.onReloadDialogPositiveClick(null, false, false);
+                },
+                getString(R.string.action_save_only), () -> {
+                    if (getArguments() != null)
+                        listener.onReloadDialogNegativeClick(getArguments().getString("filename"),
+                                getArguments().getBoolean("is-edit"),
+                                getArguments().getBoolean("return-to-list"));
+                    else
+                        listener.onReloadDialogNegativeClick(null, false, false);
+                });
     }
 }

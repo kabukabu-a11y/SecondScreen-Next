@@ -64,6 +64,7 @@ public final class NotificationSettingsActivity extends PreferenceActivity imple
 
         // Add preferences
         addPreferencesFromResource(R.xml.notification_settings);
+        com.farmerbb.secondscreen.ui.ModernDialogs.stylePreferenceScreen(this, getPreferenceScreen(), getListView());
 
         // Bind the summaries of EditText/List/Dialog/Ringtone preferences to
         // their values. When their values change, their summaries are updated

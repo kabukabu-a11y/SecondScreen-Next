@@ -171,16 +171,15 @@ public final class ModernQuickActionsDialog {
                             if (onActionComplete != null) onActionComplete.run();
                             dialog.dismiss();
                         } else {
-                            new androidx.appcompat.app.AlertDialog.Builder(act)
-                                    .setTitle(R.string.ui_black_confirm_title)
-                                    .setMessage(R.string.ui_black_confirm_message)
-                                    .setPositiveButton(R.string.ui_black_confirm_positive, (d, w) -> {
+                            ModernDialogs.message(act, R.drawable.ic_lock_modern,
+                                    act.getString(R.string.ui_black_confirm_title),
+                                    act.getString(R.string.ui_black_confirm_message),
+                                    act.getString(R.string.ui_black_confirm_positive), () -> {
                                         ForkFeatures.toggleBlackModeAsync(act);
                                         if (onActionComplete != null) onActionComplete.run();
                                         dialog.dismiss();
-                                    })
-                                    .setNegativeButton(android.R.string.cancel, null)
-                                    .show();
+                                    },
+                                    act.getString(android.R.string.cancel), null).show();
                         }
                     });
             blackRow.setEnabled(canToggle);

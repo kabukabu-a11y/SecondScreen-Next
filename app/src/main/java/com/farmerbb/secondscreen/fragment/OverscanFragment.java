@@ -31,6 +31,7 @@ import android.widget.ListView;
 
 import com.farmerbb.secondscreen.R;
 import com.farmerbb.secondscreen.service.TestOverscanService;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 import com.farmerbb.secondscreen.util.U;
 
 import java.util.Scanner;
@@ -88,7 +89,7 @@ public final class OverscanFragment extends PreferenceFragment implements
             View rootView = getView();
             if(rootView != null) {
                 ListView list = rootView.findViewById(android.R.id.list);
-                if(list != null) list.setDivider(null);
+                ModernDialogs.stylePreferenceScreen(getActivity(), getPreferenceScreen(), list);
             }
         } else
             getActivity().setTitle(" " + getResources().getString(R.string.pref_title_overscan_settings));

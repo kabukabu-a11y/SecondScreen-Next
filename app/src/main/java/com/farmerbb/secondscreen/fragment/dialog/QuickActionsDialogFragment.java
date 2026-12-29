@@ -15,25 +15,22 @@
 
 package com.farmerbb.secondscreen.fragment.dialog;
 
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.os.Bundle;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 
 // This dialog is shown only once when QuickActionsActivity is run for the first time.
+// kabu.30: rendered as a modern bottom sheet (ModernDialogs) instead of a legacy AlertDialog.
 public final class QuickActionsDialogFragment extends DialogFragment {
 
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        // Use the Builder class for convenient dialog construction
-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-        builder.setMessage(R.string.quick_actions_message)
-        .setTitle(getResources().getStringArray(R.array.pref_notification_action_list)[1])
-        .setPositiveButton(R.string.action_close, (dialog, id) -> {});
-
-        // Create the AlertDialog object and return it
-        return builder.create();
+        return ModernDialogs.message(getActivity(), R.drawable.ic_bolt_modern,
+                getResources().getStringArray(R.array.pref_notification_action_list)[1],
+                getString(R.string.quick_actions_message),
+                getString(R.string.action_close), null, null, null);
     }
 }

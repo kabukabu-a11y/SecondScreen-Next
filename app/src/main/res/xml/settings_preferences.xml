@@ -17,7 +17,7 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
     <PreferenceCategory android:title="@string/ui_cat_general">
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="system"
             android:entries="@array/fork_theme_entries"
             android:entryValues="@array/fork_theme_values"
@@ -60,21 +60,21 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/ui_cat_display">
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="auto"
             android:entries="@array/fork_display_target_entries"
             android:entryValues="@array/fork_display_target_values"
             android:key="fork_display_target"
             android:summary="%s"
             android:title="@string/fork_display_target_title" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="0"
             android:entries="@array/fork_overscan_expand_entries"
             android:entryValues="@array/fork_overscan_expand_values"
             android:key="fork_overscan_expand"
             android:summary="%s"
             android:title="@string/fork_overscan_expand_title" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="auto"
             android:entries="@array/fork_audio_output_entries"
             android:entryValues="@array/fork_audio_output_values"
@@ -86,7 +86,7 @@
             android:key="fork_black_auto"
             android:summary="@string/fork_black_auto_summary"
             android:title="@string/fork_black_auto_title" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="clock"
             android:dependency="fork_black_auto"
             android:entries="@array/fork_black_mode_entries"
@@ -99,7 +99,7 @@
             android:key="fork_touch_guard"
             android:summary="@string/fork_touch_guard_summary"
             android:title="@string/fork_touch_guard_title" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="0"
             android:entries="@array/fork_black_failsafe_entries"
             android:entryValues="@array/fork_black_failsafe_values"
@@ -132,7 +132,7 @@
             android:key="fork_input_opt"
             android:summary="@string/fork_input_opt_summary"
             android:title="@string/fork_input_opt_title" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="0"
             android:dependency="fork_input_opt"
             android:entries="@array/fork_pointer_speed_entries"
@@ -140,7 +140,7 @@
             android:key="fork_pointer_speed"
             android:summary="%s"
             android:title="@string/fork_pointer_speed_title" />
-        <ListPreference
+        <com.farmerbb.secondscreen.ui.ModernListPreference
             android:defaultValue="auto"
             android:entries="@array/fork_input_target_entries"
             android:entryValues="@array/fork_input_target_values"

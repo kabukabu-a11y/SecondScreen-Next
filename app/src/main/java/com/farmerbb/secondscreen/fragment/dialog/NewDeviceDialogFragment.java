@@ -16,56 +16,40 @@
 package com.farmerbb.secondscreen.fragment.dialog;
 
 import android.app.Activity;
-import androidx.appcompat.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DialogFragment;
 import android.os.Bundle;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 
-// SecondScreen keeps track of the user's Android device ID, in order to detect if a user has
-// backed up and restored an instance of the app via Titanium Backup or similar means.
-// For stability reasons, it is recommended to start the app in a fresh state if run on a different
-// device.  This dialog is shown only once on application startup to inform the user of the best
-// course of action in order to continue using the app reliably.
+// Shown when a new display device is detected.
+// kabu.30: rendered as a modern bottom sheet (ModernDialogs) instead of a legacy AlertDialog.
 public final class NewDeviceDialogFragment extends DialogFragment {
 
-/* The activity that creates an instance of this dialog fragment must
- * implement this interface in order to receive event call backs.
- * Each method passes the DialogFragment in case the host needs to query it. */
     public interface Listener {
         void onNewDeviceDialogPositiveClick(DialogFragment dialog);
     }
 
-    // Use this instance of the interface to deliver action events
     Listener listener;
 
-    // Override the Fragment.onAttach() method to instantiate the Listener
     @SuppressWarnings("deprecation")
     @Override
     public void onAttach(Activity activity) {
         super.onAttach(activity);
-        // Verify that the host activity implements the callback interface
         try {
-            // Instantiate the Listener so we can send events to the host
             listener = (Listener) activity;
         } catch (ClassCastException e) {
-            // The activity doesn't implement the interface, throw exception
-            throw new ClassCastException(activity
-                    + " must implement Listener");
+            throw new ClassCastException(activity + " must implement Listener");
         }
     }
 
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-
-        // Use the Builder class for convenient dialog construction
-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-        builder.setMessage(R.string.new_device_message)
-        .setTitle(R.string.safeguard_title)
-        .setPositiveButton(R.string.action_ok, (dialog, id) -> listener.onNewDeviceDialogPositiveClick(this));
-
-        // Create the AlertDialog object and return it
-        return builder.create();
+        return ModernDialogs.message(getActivity(), R.drawable.ic_display_modern,
+                getString(R.string.safeguard_title),
+                getString(R.string.new_device_message),
+                getString(R.string.action_ok), () -> listener.onNewDeviceDialogPositiveClick(this),
+                null, null);
     }
 }

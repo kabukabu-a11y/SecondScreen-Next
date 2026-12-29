@@ -16,18 +16,18 @@
 package com.farmerbb.secondscreen.activity;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.admin.DevicePolicyManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
-import androidx.appcompat.view.ContextThemeWrapper;
 import android.view.View;
 
 import com.farmerbb.secondscreen.R;
 import com.farmerbb.secondscreen.receiver.LockDeviceReceiver;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 import com.farmerbb.secondscreen.util.U;
 
 public class LockDeviceActivity extends Activity {
@@ -48,11 +48,10 @@ public class LockDeviceActivity extends Activity {
         else {
             shouldFinish = true;
 
-            AlertDialog.Builder builder = new AlertDialog.Builder(new ContextThemeWrapper(this, R.style.Theme_Secondscreen_2));
-            builder.setTitle(R.string.permission_needed)
-                    .setMessage(R.string.device_admin_disclosure)
-                    .setNegativeButton(R.string.action_cancel, (dialog, which) -> new Handler().post(this::finish))
-                    .setPositiveButton(R.string.action_activate, (dialog, which) -> {
+            Dialog dialog = ModernDialogs.message(this, R.drawable.ic_lock_modern,
+                    getString(R.string.permission_needed),
+                    getString(R.string.device_admin_disclosure),
+                    getString(R.string.action_activate), () -> {
                         Intent intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
                         intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, LockDeviceReceiver.class));
                         intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.device_admin_description));
@@ -64,11 +63,10 @@ public class LockDeviceActivity extends Activity {
 
                             finish();
                         }
-                    });
-
-            AlertDialog dialog = builder.create();
-            dialog.show();
+                    },
+                    getString(R.string.action_cancel), () -> new Handler().post(this::finish));
             dialog.setCancelable(false);
+            dialog.show();
         }
     }
 }

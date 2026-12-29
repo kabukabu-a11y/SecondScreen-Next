@@ -100,6 +100,7 @@ public final class TaskerQuickActionsActivity extends PreferenceActivity impleme
             // Tasker / launcher shortcut creation picker
             setTitle(getResources().getStringArray(R.array.pref_notification_action_list)[1]);
             addPreferencesFromResource(R.xml.quick_actions_preferences);
+            com.farmerbb.secondscreen.ui.ModernDialogs.stylePreferenceScreen(this, getPreferenceScreen(), getListView());
 
             if (prefMain.getBoolean("landscape", false)) {
                 ListPreference size = (ListPreference) findPreference("temp_size");

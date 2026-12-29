@@ -16,108 +16,39 @@
 package com.farmerbb.secondscreen.fragment.dialog;
 
 import android.app.Activity;
-import androidx.appcompat.app.AlertDialog;
 import android.app.Dialog;
 import android.app.DialogFragment;
-import android.content.Context;
-import android.content.DialogInterface;
-import android.os.Build;
 import android.os.Bundle;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.EditText;
 
 import com.farmerbb.secondscreen.R;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 
-// DialogFragment shown when the Resolution option is selected in ProfileEditFragment while in
-// expert mode.
+// Expert-mode resolution input, shown from ProfileEditFragment.
+// kabu.30: rendered as a modern bottom sheet (ModernDialogs) instead of a legacy AlertDialog.
 public final class ExpertModeSizeDialogFragment extends DialogFragment {
 
-        EditText editText;
-        EditText editText2;
-        boolean showKeyboard = true;
+    public interface Listener {
+        void onExpertModeSizePositiveClick(String height, String width);
+    }
 
-        /* The activity that creates an instance of this dialog fragment must
-         * implement this interface in order to receive event call backs.
-         * Each method passes the DialogFragment in case the host needs to query it. */
-        public interface Listener {
-            void onExpertModeSizePositiveClick(String height, String width);
-        }
+    Listener listener;
 
-        // Use this instance of the interface to deliver action events
-        Listener listener;
-
-        // Override the Fragment.onAttach() method to instantiate the Listener
-        @SuppressWarnings("deprecation")
-        @Override
-        public void onAttach(Activity activity) {
-            super.onAttach(activity);
-            // Verify that the host activity implements the callback interface
-            try {
-                // Instantiate the Listener so we can send events to the host
-                listener = (Listener) activity;
-            } catch (ClassCastException e) {
-                // The activity doesn't implement the interface, throw exception
-                throw new ClassCastException(activity
-                                             + " must implement Listener");
-            }
-        }
-
-        @Override
-        public Dialog onCreateDialog(Bundle savedInstanceState) {
-            // Use the Builder class for convenient dialog construction
-            AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-
-            // Get the layout inflater
-            final LayoutInflater inflater = getActivity().getLayoutInflater();
-
-            // Inflate and set the layout for the dialog
-            // Pass null as the parent view because its going in the dialog layout
-            final View view = inflater.inflate(R.layout.fragment_expert_mode_size, null);
-            builder.setView(view)
-                .setTitle(R.string.pref_title_resolution)
-                .setPositiveButton(R.string.action_ok, (dialog, id) -> {
-                    editText = view.findViewById(R.id.fragmentEditText1);
-                    editText2 = view.findViewById(R.id.fragmentEditText2);
-
-                    String height = editText.getText().toString();
-                    String width = editText2.getText().toString();
-
-                    listener.onExpertModeSizePositiveClick(height, width);
-                })
-                .setNegativeButton(R.string.action_cancel, (dialog, id) -> {}
-                );
-
-            editText = view.findViewById(R.id.fragmentEditText1);
-            editText2 = view.findViewById(R.id.fragmentEditText2);
-
-            editText.setText(getArguments().getString("height"));
-            editText2.setText(getArguments().getString("width"));
-
-            editText.selectAll();
-            editText.setOnFocusChangeListener((v, hasFocus) -> {
-                if(showKeyboard) {
-                    showKeyboard = false;
-                    editText.post(() -> {
-                        InputMethodManager imm = (InputMethodManager) getActivity().getSystemService(Context.INPUT_METHOD_SERVICE);
-                        imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT);
-                    });
-                }
-            });
-            editText.requestFocus();
-
-            // Remove padding from layout on pre-Lollipop devices
-            if(Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP)
-                view.setPadding(0, 0, 0, 0);
-
-            // Create the AlertDialog object and return it
-            return builder.create();
-        }
-
-        @Override
-        public void onDismiss(DialogInterface dialog) {
-            showKeyboard = true;
-            super.onDismiss(dialog);
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onAttach(Activity activity) {
+        super.onAttach(activity);
+        try {
+            listener = (Listener) activity;
+        } catch (ClassCastException e) {
+            throw new ClassCastException(activity + " must implement Listener");
         }
     }
+
+    @Override
+    public Dialog onCreateDialog(Bundle savedInstanceState) {
+        return ModernDialogs.resolution(getActivity(),
+                getArguments() != null ? getArguments().getString("height") : null,
+                getArguments() != null ? getArguments().getString("width") : null,
+                (height, width) -> listener.onExpertModeSizePositiveClick(height, width));
+    }
+}

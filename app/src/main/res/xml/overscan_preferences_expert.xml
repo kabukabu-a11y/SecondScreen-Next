@@ -23,7 +23,7 @@
         android:title="@string/pref_title_overscan" />
 
     <PreferenceCategory android:title="@string/pref_overscan_values" >
-        <EditTextPreference
+        <com.farmerbb.secondscreen.ui.ModernEditTextPreference
             android:dependency="overscan"
             android:defaultValue="0"
             android:inputType="numberSigned"
@@ -32,7 +32,7 @@
             android:selectAllOnFocus="true"
             android:singleLine="true"
             android:title="@string/top" />
-        <EditTextPreference
+        <com.farmerbb.secondscreen.ui.ModernEditTextPreference
             android:dependency="overscan"
             android:defaultValue="0"
             android:inputType="numberSigned"
@@ -41,7 +41,7 @@
             android:selectAllOnFocus="true"
             android:singleLine="true"
             android:title="@string/bottom" />
-        <EditTextPreference
+        <com.farmerbb.secondscreen.ui.ModernEditTextPreference
             android:dependency="overscan"
             android:defaultValue="0"
             android:inputType="numberSigned"
@@ -50,7 +50,7 @@
             android:selectAllOnFocus="true"
             android:singleLine="true"
             android:title="@string/left" />
-        <EditTextPreference
+        <com.farmerbb.secondscreen.ui.ModernEditTextPreference
             android:dependency="overscan"
             android:defaultValue="0"
             android:inputType="numberSigned"

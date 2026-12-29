@@ -46,6 +46,7 @@ import android.widget.ListView;
 import com.farmerbb.secondscreen.R;
 import com.farmerbb.secondscreen.activity.FragmentContainerActivity;
 import com.farmerbb.secondscreen.fragment.dialog.SystemAlertPermissionDialogFragment;
+import com.farmerbb.secondscreen.ui.ModernDialogs;
 import com.farmerbb.secondscreen.util.U;
 
 import java.io.File;
@@ -128,7 +129,7 @@ SharedPreferences.OnSharedPreferenceChangeListener {
             View rootView = getView();
             if(rootView != null) {
                 ListView list = rootView.findViewById(android.R.id.list);
-                if(list != null) list.setDivider(null);
+                ModernDialogs.stylePreferenceScreen(getActivity(), getPreferenceScreen(), list);
             }
         }
         if(getActivity() instanceof com.farmerbb.secondscreen.activity.MainActivity)
