@@ -319,7 +319,9 @@ public final class ModernDialogs {
                 values[i] = entryValues[i] != null ? entryValues[i].toString() : null;
             choice(act, iconForKey(list.getKey()), list.getTitle(), entries, values,
                     list.getValue(), (index, value) -> {
-                        if (value != null && list.callChangeListener(value))
+                        if (list instanceof ModernListPreference)
+                            ((ModernListPreference) list).applyValue(value);
+                        else if (value != null)
                             list.setValue(value);
                     }).show();
             return true;
@@ -330,7 +332,9 @@ public final class ModernDialogs {
                     ? edit.getEditText().getInputType() : InputType.TYPE_CLASS_TEXT;
             textInput(act, iconForKey(edit.getKey()), edit.getTitle(), edit.getText(),
                     edit.getTitle(), inputType, true, text -> {
-                        if (edit.callChangeListener(text))
+                        if (edit instanceof ModernEditTextPreference)
+                            ((ModernEditTextPreference) edit).applyText(text);
+                        else
                             edit.setText(text);
                     }).show();
             return true;

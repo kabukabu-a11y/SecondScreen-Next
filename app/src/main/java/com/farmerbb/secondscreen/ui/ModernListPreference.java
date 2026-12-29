@@ -33,6 +33,13 @@ public class ModernListPreference extends ListPreference {
         super(context);
     }
 
+    public boolean applyValue(String value) {
+        if (value == null || !callChangeListener(value))
+            return false;
+        setValue(value);
+        return true;
+    }
+
     @Override
     protected void onClick() {
         Context context = getContext();

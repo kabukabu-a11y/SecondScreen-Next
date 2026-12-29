@@ -33,6 +33,13 @@ public class ModernEditTextPreference extends EditTextPreference {
         super(context);
     }
 
+    public boolean applyText(String text) {
+        if (!callChangeListener(text))
+            return false;
+        setText(text);
+        return true;
+    }
+
     @Override
     protected void onClick() {
         Context context = getContext();
