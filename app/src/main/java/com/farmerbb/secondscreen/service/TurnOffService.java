@@ -88,6 +88,9 @@ public final class TurnOffService extends SecondScreenIntentService {
         // Fork kabu.16: turning a profile off with no display left is also
         // an end of screen output; restore the panel if black mode remains.
         ForkFeatures.restoreBlackModeIfNoDisplay(this);
+        // kabu.31: profile off ends TV mode; drop Wi-Fi keep-fast
+        // unless an external display is still connected.
+        ForkFeatures.syncWifiKeepFast(this);
     }
 
     @SuppressLint("CommitPrefEdits")

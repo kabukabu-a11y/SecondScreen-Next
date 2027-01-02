@@ -383,7 +383,7 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
         addListRow(act, cInput, ForkFeatures.KEY_INPUT_TARGET, null,
                 R.string.fork_input_target_title, R.array.fork_input_target_entries, R.array.fork_input_target_values);
 
-        // 5. TV Mode & USB Dongle (5 keys)
+        // 5. TV Mode & USB Dongle (6 keys)
         CategoryCard cTv = createCategoryCard(act, GROUP_ALL,
                 R.drawable.ic_tv_modern, getString(R.string.ui_cat_tv_usb), true);
         addSwitchRow(act, cTv, ForkFeatures.KEY_TV_SWITCH, null,
@@ -396,6 +396,9 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 R.string.fork_usb_dongle_auto_off_title, R.string.fork_usb_dongle_auto_off_summary, false);
         addActionRow(act, cTv, "fork_usb_dongle_vid_pid", ForkFeatures.KEY_USB_DONGLE,
                 R.string.fork_usb_dongle_id_title, 0);
+        // kabu.31: Wi-Fi keep-fast while TV mode is active (default on)
+        addSwitchRow(act, cTv, ForkFeatures.KEY_WIFI_KEEP_FAST, null,
+                R.string.fork_wifi_keep_fast_title, R.string.fork_wifi_keep_fast_summary, true);
 
         // 6. Safety, Power & Advanced (5 keys)
         CategoryCard cSafety = createCategoryCard(act, GROUP_ALL,
@@ -719,6 +722,8 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
             ForkFeatures.syncUsbDongleAsync(act, true);
         } else if(ForkFeatures.KEY_USB_DONGLE_AUTO_OFF.equals(pr.key)) {
             ForkFeatures.syncUsbDongleAsync(act, false);
+        } else if(ForkFeatures.KEY_WIFI_KEEP_FAST.equals(pr.key)) {
+            ForkFeatures.syncWifiKeepFast(act);
         } else if((ForkFeatures.KEY_IME_SWITCH.equals(pr.key)
                 || ForkFeatures.KEY_LAUNCHER_SWITCH.equals(pr.key)) && next) {
             requestShizukuIfNeeded();
@@ -783,7 +788,8 @@ public final class SettingsFragment extends Fragment implements Shizuku.OnReques
                 boolean def = "hdmi".equals(pr.key)
                         || "safe_mode".equals(pr.key)
                         || "tasker_enabled".equals(pr.key)
-                        || ForkFeatures.KEY_USB_DONGLE.equals(pr.key);
+                        || ForkFeatures.KEY_USB_DONGLE.equals(pr.key)
+                        || ForkFeatures.KEY_WIFI_KEEP_FAST.equals(pr.key);
                 pr.toggle.setChecked(prefMain.getBoolean(pr.key, def));
             }
             if(pr.isList) {

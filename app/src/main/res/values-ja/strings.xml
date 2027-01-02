@@ -368,6 +368,8 @@
     <string name="fork_usb_dongle_auto_off_title">画面オフのとき自動的にオフ</string>
     <string name="fork_usb_dongle_auto_off_summary">パネル真っ黒／画面オフの間はドングル無効化を止め、画面が戻ったら再開する</string>
     <string name="fork_tv_notification_dongle_paused">ドングル: 一時停止（画面オフ）</string>
+    <string name="fork_wifi_keep_fast_title">TVモード中Wi-Fiを高速に保つ</string>
+    <string name="fork_wifi_keep_fast_summary">外部ディスプレイ接続中はWi-Fiの省電力（パワーセーブ）を抑えて速度低下を防ぐ。本体画面が暗い／消えている間も効く。常時給電のTV母艦向け</string>
     <string name="fork_usb_dongle_id_title">USBドングルの VID:PID</string>
     <string name="fork_usb_dongle_id_hint">4桁の16進数でベンダーIDとプロダクトIDをコロン区切りで入力してください（例: 1915:1025）。</string>
     <string name="fork_usb_dongle_id_invalid">形式が不正です。XXXX:XXXX（16進数）で入力してください（例: 1915:1025）</string>

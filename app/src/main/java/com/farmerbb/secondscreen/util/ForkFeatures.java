@@ -24,6 +24,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.hardware.display.DisplayManager;
+import android.net.wifi.WifiManager;
+import android.os.PowerManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -125,6 +127,11 @@ public final class ForkFeatures {
     // kabu.29: one-time migration so "plug in -> built-in dark immediately"
     // is the default again (kabu.27/28 waited for the device timeout).
     public static final String KEY_BLACK_DELAY_MIGRATED29 = "fork_black_delay_migrated29";
+    // kabu.31: keep Wi-Fi fast while an external display is connected.
+    // With the built-in screen dark/off, Android Wi-Fi power save can
+    // throttle throughput; a low-latency WifiLock (+ partial wake lock)
+    // is held only for the duration of TV mode. Default on.
+    public static final String KEY_WIFI_KEEP_FAST = "fork_wifi_keep_fast"; // boolean, default true
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final java.util.concurrent.atomic.AtomicLong BLACK_DELAY_GEN =
@@ -348,6 +355,88 @@ public final class ForkFeatures {
         EXECUTOR.execute(runnable);
     }
 
+    // ------------------------------------------------- Wi-Fi keep-fast (kabu.31)
+
+    private static final Object WIFI_LOCK_GUARD = new Object();
+    private static WifiManager.WifiLock wifiKeepFastLock;
+    private static PowerManager.WakeLock wifiKeepFastWakeLock;
+
+    // Acquire (or release) the Wi-Fi keep-fast locks to match the current
+    // state: setting on + a real external display connected. Safe to call
+    // from any thread and any number of times; failures are logged only.
+    public static void syncWifiKeepFast(Context context) {
+        Context appContext = context.getApplicationContext();
+        boolean want = U.getPrefMain(appContext).getBoolean(KEY_WIFI_KEEP_FAST, true)
+                && com.farmerbb.secondscreen.service.DisplayConnectionService
+                        .countExternalDisplays((DisplayManager)
+                                appContext.getSystemService(Context.DISPLAY_SERVICE)) > 0;
+        if (want)
+            acquireWifiKeepFast(appContext);
+        else
+            releaseWifiKeepFast();
+    }
+
+    private static void acquireWifiKeepFast(Context appContext) {
+        synchronized (WIFI_LOCK_GUARD) {
+            try {
+                if (wifiKeepFastLock == null) {
+                    WifiManager wifi = (WifiManager)
+                            appContext.getSystemService(Context.WIFI_SERVICE);
+                    if (wifi != null) {
+                        int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                                ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                                : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                        wifiKeepFastLock = wifi.createWifiLock(mode, TAG + ":wifi-keep-fast");
+                        wifiKeepFastLock.setReferenceCounted(false);
+                    }
+                }
+                if (wifiKeepFastLock != null && !wifiKeepFastLock.isHeld()) {
+                    wifiKeepFastLock.acquire();
+                    Log.i(TAG, "wifi keep-fast lock acquired");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "wifi keep-fast lock acquire failed", t);
+            }
+            try {
+                // Partial wake lock only while TV mode is active (the TV
+                // host is on constant power); keeps the SoC from dozing
+                // the Wi-Fi stack while the built-in panel is dark.
+                if (wifiKeepFastWakeLock == null) {
+                    PowerManager power = (PowerManager)
+                            appContext.getSystemService(Context.POWER_SERVICE);
+                    if (power != null) {
+                        wifiKeepFastWakeLock = power.newWakeLock(
+                                PowerManager.PARTIAL_WAKE_LOCK, TAG + ":wifi-keep-fast");
+                        wifiKeepFastWakeLock.setReferenceCounted(false);
+                    }
+                }
+                if (wifiKeepFastWakeLock != null && !wifiKeepFastWakeLock.isHeld())
+                    wifiKeepFastWakeLock.acquire();
+            } catch (Throwable t) {
+                Log.w(TAG, "wifi keep-fast wake lock acquire failed", t);
+            }
+        }
+    }
+
+    public static void releaseWifiKeepFast() {
+        synchronized (WIFI_LOCK_GUARD) {
+            try {
+                if (wifiKeepFastLock != null && wifiKeepFastLock.isHeld()) {
+                    wifiKeepFastLock.release();
+                    Log.i(TAG, "wifi keep-fast lock released");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "wifi keep-fast lock release failed", t);
+            }
+            try {
+                if (wifiKeepFastWakeLock != null && wifiKeepFastWakeLock.isHeld())
+                    wifiKeepFastWakeLock.release();
+            } catch (Throwable t) {
+                Log.w(TAG, "wifi keep-fast wake lock release failed", t);
+            }
+        }
+    }
+
     // ------------------------------------------------- display connect hooks
 
     // Called when an external display has been connected.
@@ -357,6 +446,8 @@ public final class ForkFeatures {
 
     public static void onDisplayConnected(final Context context, final int displayId) {
         final Context appContext = context.getApplicationContext();
+        // kabu.31: hold Wi-Fi fast for the whole TV-mode session.
+        syncWifiKeepFast(appContext);
         final SharedPreferences prefsNow = U.getPrefMain(appContext);
         final String autolaunchPkg = prefsNow.getString(KEY_AUTOLAUNCH_PKG, "");
         final boolean hasAutolaunch = autolaunchPkg != null && !autolaunchPkg.isEmpty()
@@ -409,6 +500,7 @@ public final class ForkFeatures {
     // Called when the external display has been disconnected.
     public static void onDisplayDisconnected(final Context context) {
         final Context appContext = context.getApplicationContext();
+        releaseWifiKeepFast();
         cancelPendingBlackDelay("disconnect");
         // Launcher restore first, on its own priority thread (kabu.15).
         // Restore whenever KEY_LAUNCHER_PREV was saved, even if the user
@@ -444,6 +536,7 @@ public final class ForkFeatures {
 
     // Idempotent restore of all connect-time changes; runs on EXECUTOR.
     private static void restoreDisconnectedStateSync(Context appContext, boolean includeLauncher) {
+        releaseWifiKeepFast();
         cancelPendingBlackDelay("restore-sync");
         restoreBlackMode(appContext, false, "disconnect");
         cancelTvNotification(appContext);
@@ -2683,6 +2776,7 @@ public final class ForkFeatures {
     // app switching, turn the active profile off, drop the notification.
     // Blocking; call from a background thread.
     public static void endTvMode(Context context) {
+        releaseWifiKeepFast();
         restoreBlackMode(context, true, "tv-off");
         applyTvMode(context, false);
         SharedPreferences prefCurrent = U.getPrefCurrent(context);

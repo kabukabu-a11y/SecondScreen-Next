@@ -233,6 +233,9 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         }
         // Fork: TV-mode status notification follows the real state
         ForkFeatures.updateTvNotification(this);
+        // kabu.31: service (re)started while a display is already
+        // connected: re-acquire the Wi-Fi keep-fast locks.
+        ForkFeatures.syncWifiKeepFast(this);
         ForkFeatures.syncUsbDongleAsync(this, false);
     }
 
@@ -299,6 +302,7 @@ public final class DisplayConnectionService extends Service implements ServiceIn
         // kabu.16: unconditional (idempotent) restore. With the listener gone
         // nothing would undo black mode on a later disconnect, even if a
         // display is still connected now.
+        ForkFeatures.releaseWifiKeepFast();
         ForkFeatures.cancelPendingBlackDelay("service-stop");
         ForkFeatures.restoreBlackModeAsync(this, "service-stop");
         ForkFeatures.cancelTvNotification(this);

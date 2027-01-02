@@ -83,8 +83,12 @@ public final class ProfileLoadService extends SecondScreenIntentService {
         SharedPreferences prefCurrent = U.getPrefCurrent(this);
 
         // Check for root and then load profile
-        if(U.hasElevatedPermissions(this, true))
+        if(U.hasElevatedPermissions(this, true)) {
             loadProfile(prefCurrent);
+            // kabu.31: profile applied = TV mode; keep Wi-Fi fast
+            // while an external display is connected.
+            com.farmerbb.secondscreen.util.ForkFeatures.syncWifiKeepFast(this);
+        }
         else {
             SharedPreferences.Editor editor = prefCurrent.edit();
             editor.remove("filename");

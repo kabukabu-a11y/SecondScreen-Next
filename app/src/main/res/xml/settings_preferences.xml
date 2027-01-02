@@ -170,6 +170,11 @@
             android:key="fork_usb_dongle_auto_off"
             android:summary="@string/fork_usb_dongle_auto_off_summary"
             android:title="@string/fork_usb_dongle_auto_off_title" />
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="fork_wifi_keep_fast"
+            android:summary="@string/fork_wifi_keep_fast_summary"
+            android:title="@string/fork_wifi_keep_fast_title" />
         <Preference
             android:dependency="fork_usb_dongle"
             android:key="fork_usb_dongle_vid_pid"

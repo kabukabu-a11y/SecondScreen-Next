@@ -36,6 +36,7 @@ To leave black screen mode, tap the built-in screen, use the notification action
     * Black screen + clock: a pure-black screen with a clock on the built-in display only; the external display stays at normal brightness and keeps input/focus
     * Panel power off: powers off the built-in panel through `/sys/class/backlight/*/bl_power` (root required, built-in panel node only) while mirroring continues; falls back to black screen + clock if root is unavailable
     * Toggle from the main screen, the notification action, or the Quick Settings tile; optionally enabled automatically on connect and always restored on disconnect. Touch guard + failsafe timer included
+* Wi-Fi keep-fast in TV mode (kabu.31, default on): while an external display is connected, a low-latency WifiLock plus a partial wake lock suppress Wi-Fi power save, which can throttle throughput while the built-in screen is dark/off. Released on disconnect / profile off. Toggle in Settings > TV Mode & USB Dongle.
 * Per-display profile assignment, auto-launch an app on the external display (with fallback/retry), input optimization (hide virtual keyboard with hardware keyboard, pointer speed), an optional 80% charge limit while connected (root, device-dependent), black-band countermeasures, USB dongle VID:PID setting with optional auto-off while the screen is off, and watchdog recovery for long connections
 
 ## Cautions

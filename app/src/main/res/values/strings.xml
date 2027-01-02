@@ -372,6 +372,8 @@
     <string name="fork_usb_dongle_auto_off_title">Turn off automatically while screen is off</string>
     <string name="fork_usb_dongle_auto_off_summary">Stop the dongle daemon while the panel is black or the screen is off, and resume it when the screen comes back on</string>
     <string name="fork_tv_notification_dongle_paused">Dongle: paused (screen off)</string>
+    <string name="fork_wifi_keep_fast_title">Keep Wi-Fi fast in TV mode</string>
+    <string name="fork_wifi_keep_fast_summary">While an external display is connected, suppress Wi-Fi power save so throughput does not drop while the built-in screen is dark/off. For always-powered TV hosts</string>
     <string name="fork_usb_dongle_id_title">USB dongle VID:PID</string>
     <string name="fork_usb_dongle_id_hint">Enter 4-digit hex vendor and product IDs separated by a colon (e.g. 1915:1025).</string>
     <string name="fork_usb_dongle_id_invalid">Invalid format. Use XXXX:XXXX hex (e.g. 1915:1025)</string>
